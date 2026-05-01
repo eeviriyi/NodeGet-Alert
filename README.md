@@ -67,8 +67,27 @@ NodeGet Alert 默认每分钟检查一次节点。离线规则达到阈值后立
 
 - Telegram
 - 通用 Webhook
+- ServerChan
+- Bark
+- PushPlus
+- ntfy
+- 飞书群机器人
+- 钉钉群机器人
+- 企业微信群机器人
 
 可以同时启用多个通知渠道。保存后，告警会发送到所有已启用的渠道。
+
+各渠道需要填写的参数：
+
+- Telegram：`Bot Token`、`Chat ID`
+- 通用 Webhook：`Webhook URL`，可选 `Webhook Secret`
+- ServerChan：`SendKey`
+- Bark：`Server URL`、`Device Key`
+- PushPlus：`Token`，可选 `Topic`
+- ntfy：`Server URL`、`Topic`，可选 `Token`
+- 飞书：`Webhook URL`，可选 `Secret`
+- 钉钉：`Webhook URL`，可选 `Secret`
+- 企业微信：`Webhook URL`
 
 Webhook 会发送 `POST` JSON 请求：
 

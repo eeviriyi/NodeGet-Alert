@@ -7,94 +7,175 @@
     <style>
       :root {
         color-scheme: light dark;
+        --background: hsl(0 0% 100%);
+        --foreground: hsl(222.2 84% 4.9%);
+        --card: hsl(0 0% 100%);
+        --border: hsl(214.3 31.8% 91.4%);
+        --muted: hsl(210 40% 96.1%);
+        --muted-foreground: hsl(215.4 16.3% 46.9%);
+        --primary: hsl(222.2 47.4% 11.2%);
+        --primary-foreground: hsl(210 40% 98%);
+        --destructive: hsl(0 84.2% 60.2%);
+        --success: hsl(142.1 76.2% 36.3%);
         font-family:
           Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
           "Segoe UI", sans-serif;
       }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --background: hsl(222.2 84% 4.9%);
+          --foreground: hsl(210 40% 98%);
+          --card: hsl(222.2 84% 4.9%);
+          --border: hsl(217.2 32.6% 17.5%);
+          --muted: hsl(217.2 32.6% 17.5%);
+          --muted-foreground: hsl(215 20.2% 65.1%);
+          --primary: hsl(210 40% 98%);
+          --primary-foreground: hsl(222.2 47.4% 11.2%);
+          --destructive: hsl(0 62.8% 50.6%);
+          --success: hsl(142.1 70.6% 45.3%);
+        }
+      }
       body {
         margin: 0;
-        background: Canvas;
-        color: CanvasText;
+        background: var(--background);
+        color: var(--foreground);
+        font-size: 14px;
       }
       main {
-        max-width: 920px;
+        max-width: 1040px;
         margin: 0 auto;
         padding: 24px;
       }
       h1 {
         margin: 0 0 4px;
-        font-size: 24px;
+        font-size: 22px;
+        line-height: 1.25;
+        font-weight: 700;
       }
       p {
         margin: 0;
-        color: color-mix(in srgb, CanvasText 68%, transparent);
+        color: var(--muted-foreground);
       }
       form {
         display: grid;
-        gap: 20px;
+        gap: 16px;
         margin-top: 24px;
       }
       section {
-        border: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
-        border-radius: 8px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--card);
         padding: 16px;
       }
       h2 {
         margin: 0 0 14px;
         font-size: 16px;
+        line-height: 1.4;
+        font-weight: 600;
       }
       .grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
         gap: 14px;
       }
+      .channel-list {
+        display: grid;
+        gap: 12px;
+      }
+      .channel-panel {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 14px;
+        background: color-mix(in srgb, var(--muted) 36%, transparent);
+      }
+      .channel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+      .channel-title {
+        display: grid;
+        gap: 2px;
+        min-width: 0;
+      }
+      .channel-title strong {
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .channel-title span {
+        color: var(--muted-foreground);
+        font-size: 12px;
+      }
       label {
         display: grid;
         gap: 6px;
         font-size: 13px;
-        font-weight: 600;
+        font-weight: 500;
       }
       input,
       select {
         box-sizing: border-box;
         width: 100%;
-        border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+        border: 1px solid var(--border);
         border-radius: 6px;
-        padding: 9px 10px;
-        background: Canvas;
-        color: CanvasText;
+        padding: 8px 10px;
+        background: var(--background);
+        color: var(--foreground);
         font: inherit;
+      }
+      input:focus,
+      select:focus {
+        outline: 2px solid color-mix(in srgb, var(--primary) 22%, transparent);
+        outline-offset: 1px;
       }
       input[type="checkbox"] {
         width: 18px;
         height: 18px;
+        accent-color: var(--primary);
       }
       .node-list {
         display: grid;
-        gap: 8px;
+        gap: 0;
+      }
+      .node-list.bordered {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        overflow: hidden;
+      }
+      .node-empty {
+        border: 1px dashed var(--border);
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--muted) 36%, transparent);
+        padding: 18px;
+        text-align: center;
       }
       .node-row {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr) auto;
         align-items: center;
         gap: 10px;
-        border: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
-        border-radius: 6px;
-        padding: 9px 10px;
+        border-bottom: 1px solid var(--border);
+        padding: 10px 12px;
+      }
+      .node-row:last-child {
+        border-bottom: 0;
       }
       .node-rules {
         grid-column: 1 / -1;
         display: none;
         gap: 12px;
-        border-top: 1px solid color-mix(in srgb, CanvasText 10%, transparent);
-        padding-top: 10px;
+        border-top: 1px solid var(--border);
+        margin-top: 2px;
+        padding-top: 12px;
       }
       .node-row.custom .node-rules {
         display: grid;
       }
       .rule-grid {
         display: grid;
-        grid-template-columns: minmax(120px, 1fr) repeat(3, minmax(92px, 120px));
+        grid-template-columns: minmax(120px, 1fr) repeat(3, minmax(96px, 128px));
         gap: 10px;
         align-items: end;
       }
@@ -108,18 +189,45 @@
         text-overflow: ellipsis;
         white-space: nowrap;
         font-size: 13px;
-        font-weight: 600;
+        font-weight: 500;
       }
       .node-uuid {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
         font-size: 12px;
-        color: color-mix(in srgb, CanvasText 58%, transparent);
+        color: var(--muted-foreground);
       }
       .muted {
-        color: color-mix(in srgb, CanvasText 58%, transparent);
+        color: var(--muted-foreground);
         font-size: 13px;
+      }
+      .notice {
+        display: none;
+        margin-bottom: 12px;
+        border: 1px solid color-mix(in srgb, var(--destructive) 34%, transparent);
+        border-radius: 6px;
+        background: color-mix(in srgb, var(--destructive) 10%, transparent);
+        color: var(--foreground);
+        padding: 10px 12px;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      .notice.show {
+        display: block;
+      }
+      .notice strong {
+        font-weight: 600;
+      }
+      .notice-list {
+        margin-top: 6px;
+        display: grid;
+        gap: 2px;
+        color: var(--muted-foreground);
+        font-family:
+          ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+          monospace;
+        font-size: 12px;
       }
       .inline {
         display: flex;
@@ -132,17 +240,19 @@
         gap: 10px;
       }
       button {
-        border: 0;
+        border: 1px solid var(--primary);
         border-radius: 6px;
-        padding: 9px 14px;
-        background: #2563eb;
-        color: white;
+        padding: 8px 14px;
+        background: var(--primary);
+        color: var(--primary-foreground);
         font: inherit;
+        font-weight: 500;
         cursor: pointer;
       }
       button.secondary {
-        background: color-mix(in srgb, CanvasText 12%, transparent);
-        color: CanvasText;
+        border-color: var(--border);
+        background: var(--background);
+        color: var(--foreground);
       }
       button:disabled {
         cursor: not-allowed;
@@ -151,12 +261,21 @@
       #status {
         min-height: 20px;
         font-size: 13px;
+        color: var(--muted-foreground);
       }
       .error {
-        color: #dc2626;
+        color: var(--destructive);
       }
       .ok {
-        color: #16a34a;
+        color: var(--success);
+      }
+      @media (max-width: 720px) {
+        main {
+          padding: 16px;
+        }
+        .rule-grid {
+          grid-template-columns: 1fr;
+        }
       }
     </style>
   </head>
@@ -187,38 +306,14 @@
 
         <section>
           <h2>通知渠道</h2>
-          <div class="grid">
-            <label class="inline">
-              <input id="telegramEnabled" type="checkbox" />
-              启用 Telegram
-            </label>
-            <label>
-              Bot Token
-              <input id="botToken" autocomplete="off" />
-            </label>
-            <label>
-              Chat ID
-              <input id="chatId" />
-            </label>
-            <label class="inline">
-              <input id="webhookEnabled" type="checkbox" />
-              启用 Webhook
-            </label>
-            <label>
-              Webhook URL
-              <input id="webhookUrl" autocomplete="off" />
-            </label>
-            <label>
-              Webhook Secret
-              <input id="webhookSecret" autocomplete="off" />
-            </label>
-          </div>
+          <div id="channelList" class="channel-list"></div>
         </section>
 
         <section>
           <h2>监控节点</h2>
+          <div id="nodeNotice" class="notice"></div>
           <div id="nodeList" class="node-list">
-            <div class="muted">正在加载节点...</div>
+            <div class="node-empty muted">正在加载节点...</div>
           </div>
         </section>
 
@@ -244,18 +339,15 @@
           disk: { enabled: true, threshold_pct: 90, duration_ms: 300000 },
         },
         channels: [
-          {
-            type: "telegram",
-            enabled: false,
-            bot_token: "",
-            chat_id: "",
-          },
-          {
-            type: "webhook",
-            enabled: false,
-            url: "",
-            secret: "",
-          },
+          { type: "telegram", enabled: false, bot_token: "", chat_id: "" },
+          { type: "webhook", enabled: false, url: "", secret: "" },
+          { type: "serverchan", enabled: false, send_key: "" },
+          { type: "bark", enabled: false, server_url: "https://api.day.app", device_key: "" },
+          { type: "pushplus", enabled: false, token: "", topic: "" },
+          { type: "ntfy", enabled: false, server_url: "https://ntfy.sh", topic: "", token: "" },
+          { type: "feishu", enabled: false, webhook_url: "", secret: "" },
+          { type: "dingtalk", enabled: false, webhook_url: "", secret: "" },
+          { type: "wecom", enabled: false, webhook_url: "" },
         ],
         nodes: [],
       };
@@ -263,9 +355,20 @@
       const qs = new URLSearchParams(location.hash.replace(/^#\??/, ""));
       const token = qs.get("token") || "";
       const statusEl = document.querySelector("#status");
+      const channelListEl = document.querySelector("#channelList");
       const nodeListEl = document.querySelector("#nodeList");
+      const nodeNoticeEl = document.querySelector("#nodeNotice");
       const globalRulesEl = document.querySelector("#globalRules");
+      const TEST_TIMEOUT_MS = 15000;
+      const SUMMARY_FIELDS = [
+        "cpu_usage",
+        "used_memory",
+        "total_memory",
+        "total_space",
+        "available_space",
+      ];
       let availableNodes = [];
+      let nodesWithSummary = new Set();
       let currentConfig = DEFAULT_CONFIG;
 
       const RULES = [
@@ -275,15 +378,97 @@
         { key: "disk", label: "磁盘", kind: "percent" },
       ];
 
+      const CHANNEL_DEFINITIONS = [
+        {
+          type: "telegram",
+          title: "Telegram",
+          description: "发送告警到私聊或群组",
+          defaults: { bot_token: "", chat_id: "" },
+          fields: [
+            { key: "bot_token", label: "Bot Token", required: true },
+            { key: "chat_id", label: "Chat ID", required: true },
+          ],
+        },
+        {
+          type: "webhook",
+          title: "Webhook",
+          description: "向外部系统发送 POST JSON",
+          defaults: { url: "", secret: "" },
+          fields: [
+            { key: "url", label: "Webhook URL", required: true },
+            { key: "secret", label: "Webhook Secret" },
+          ],
+        },
+        {
+          type: "serverchan",
+          title: "ServerChan",
+          description: "Server 酱 SendKey 推送",
+          defaults: { send_key: "" },
+          fields: [{ key: "send_key", label: "SendKey", required: true }],
+        },
+        {
+          type: "bark",
+          title: "Bark",
+          description: "发送推送到 iOS Bark",
+          defaults: { server_url: "https://api.day.app", device_key: "" },
+          fields: [
+            { key: "server_url", label: "Server URL", required: true },
+            { key: "device_key", label: "Device Key", required: true },
+          ],
+        },
+        {
+          type: "pushplus",
+          title: "PushPlus",
+          description: "PushPlus token 推送",
+          defaults: { token: "", topic: "" },
+          fields: [
+            { key: "token", label: "Token", required: true },
+            { key: "topic", label: "Topic" },
+          ],
+        },
+        {
+          type: "ntfy",
+          title: "ntfy",
+          description: "发送到 ntfy topic",
+          defaults: { server_url: "https://ntfy.sh", topic: "", token: "" },
+          fields: [
+            { key: "server_url", label: "Server URL", required: true },
+            { key: "topic", label: "Topic", required: true },
+            { key: "token", label: "Token" },
+          ],
+        },
+        {
+          type: "feishu",
+          title: "飞书",
+          description: "飞书群机器人 Webhook",
+          defaults: { webhook_url: "", secret: "" },
+          fields: [
+            { key: "webhook_url", label: "Webhook URL", required: true },
+            { key: "secret", label: "Secret" },
+          ],
+        },
+        {
+          type: "dingtalk",
+          title: "钉钉",
+          description: "钉钉群机器人 Webhook",
+          defaults: { webhook_url: "", secret: "" },
+          fields: [
+            { key: "webhook_url", label: "Webhook URL", required: true },
+            { key: "secret", label: "Secret" },
+          ],
+        },
+        {
+          type: "wecom",
+          title: "企业微信",
+          description: "企业微信群机器人 Webhook",
+          defaults: { webhook_url: "" },
+          fields: [{ key: "webhook_url", label: "Webhook URL", required: true }],
+        },
+      ];
+
       const fields = {
         enabled: document.querySelector("#enabled"),
         cooldownMinutes: document.querySelector("#cooldownMinutes"),
-        telegramEnabled: document.querySelector("#telegramEnabled"),
-        botToken: document.querySelector("#botToken"),
-        chatId: document.querySelector("#chatId"),
-        webhookEnabled: document.querySelector("#webhookEnabled"),
-        webhookUrl: document.querySelector("#webhookUrl"),
-        webhookSecret: document.querySelector("#webhookSecret"),
       };
 
       function wsUrl() {
@@ -330,6 +515,19 @@
         statusEl.className = kind;
       }
 
+      function fetchWithTimeout(url, options = {}, timeoutMs = TEST_TIMEOUT_MS) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
+      }
+
+      const TEST_MESSAGE = {
+        title: "NodeGet Alert 测试",
+        text: "通知渠道配置可用。",
+        severity: "info",
+        message: "[INFO] NodeGet Alert 测试\n通知渠道配置可用。",
+      };
+
       function normalize(value) {
         const cfg = value && typeof value === "object" ? value : {};
         const legacyThresholds = cfg.thresholds || {};
@@ -341,39 +539,43 @@
             offline: {
               ...DEFAULT_CONFIG.rules.offline,
               ...(rules.offline || {}),
-              threshold_ms:
-                (rules.offline && rules.offline.threshold_ms) ||
-                cfg.offline_ms ||
-                DEFAULT_CONFIG.rules.offline.threshold_ms,
+              threshold_ms: numberOr(
+                rules.offline && rules.offline.threshold_ms,
+                numberOr(cfg.offline_ms, DEFAULT_CONFIG.rules.offline.threshold_ms),
+              ),
             },
             cpu: {
               ...DEFAULT_CONFIG.rules.cpu,
               ...(rules.cpu || {}),
-              threshold_pct:
-                (rules.cpu && rules.cpu.threshold_pct) ||
-                legacyThresholds.cpu_pct ||
-                DEFAULT_CONFIG.rules.cpu.threshold_pct,
+              threshold_pct: numberOr(
+                rules.cpu && rules.cpu.threshold_pct,
+                numberOr(legacyThresholds.cpu_pct, DEFAULT_CONFIG.rules.cpu.threshold_pct),
+              ),
             },
             memory: {
               ...DEFAULT_CONFIG.rules.memory,
               ...(rules.memory || {}),
-              threshold_pct:
-                (rules.memory && rules.memory.threshold_pct) ||
-                legacyThresholds.memory_pct ||
-                DEFAULT_CONFIG.rules.memory.threshold_pct,
+              threshold_pct: numberOr(
+                rules.memory && rules.memory.threshold_pct,
+                numberOr(legacyThresholds.memory_pct, DEFAULT_CONFIG.rules.memory.threshold_pct),
+              ),
             },
             disk: {
               ...DEFAULT_CONFIG.rules.disk,
               ...(rules.disk || {}),
-              threshold_pct:
-                (rules.disk && rules.disk.threshold_pct) ||
-                legacyThresholds.disk_pct ||
-                DEFAULT_CONFIG.rules.disk.threshold_pct,
+              threshold_pct: numberOr(
+                rules.disk && rules.disk.threshold_pct,
+                numberOr(legacyThresholds.disk_pct, DEFAULT_CONFIG.rules.disk.threshold_pct),
+              ),
             },
           },
           channels: normalizeChannels(cfg),
           nodes: Array.isArray(cfg.nodes) ? cfg.nodes.filter(item => item && item.uuid) : [],
         };
+      }
+
+      function numberOr(value, fallback) {
+        return typeof value === "number" && Number.isFinite(value) ? value : fallback;
       }
 
       function normalizeChannels(cfg) {
@@ -388,28 +590,95 @@
         }
         for (const channel of input) {
           if (!channel || typeof channel !== "object") continue;
-          if (channel.type === "webhook") {
-            byType.set("webhook", {
-              type: "webhook",
-              enabled: Boolean(channel.enabled),
-              url: typeof channel.url === "string" ? channel.url : "",
-              secret: typeof channel.secret === "string" ? channel.secret : "",
-            });
-            continue;
-          }
-          byType.set("telegram", {
-            type: "telegram",
-            enabled: Boolean(channel.enabled),
-            bot_token: typeof channel.bot_token === "string" ? channel.bot_token : "",
-            chat_id: typeof channel.chat_id === "string" ? channel.chat_id : "",
-          });
+          const normalized = normalizeChannel(channel);
+          if (normalized) byType.set(normalized.type, normalized);
         }
         return Array.from(byType.values());
+      }
+
+      function normalizeChannel(channel) {
+        const definition = channelDefinition(channel.type);
+        if (!definition) return null;
+        const enabled = Boolean(channel.enabled);
+        const normalized = { type: definition.type, enabled };
+        for (const field of definition.fields) {
+          const fallback = definition.defaults[field.key] || "";
+          normalized[field.key] = fallback
+            ? stringOr(channel[field.key], fallback)
+            : stringOrEmpty(channel[field.key]);
+        }
+        return normalized;
+      }
+
+      function stringOrEmpty(value) {
+        return typeof value === "string" ? value : "";
+      }
+
+      function stringOr(value, fallback) {
+        return typeof value === "string" && value ? value : fallback;
       }
 
       function channelByType(config, type) {
         return (config.channels || []).find(channel => channel.type === type) ||
           DEFAULT_CONFIG.channels.find(channel => channel.type === type);
+      }
+
+      function channelDefinition(type) {
+        return CHANNEL_DEFINITIONS.find(channel => channel.type === type);
+      }
+
+      function channelInputId(type, field) {
+        return `channel-${type}-${field}`;
+      }
+
+      function channelEnabledField(type) {
+        return document.querySelector(`#${cssEscape(channelInputId(type, "enabled"))}`);
+      }
+
+      function channelField(type, field) {
+        return document.querySelector(`#${cssEscape(channelInputId(type, field))}`);
+      }
+
+      function renderChannels() {
+        channelListEl.textContent = "";
+        for (const definition of CHANNEL_DEFINITIONS) {
+          const panel = document.createElement("div");
+          panel.className = "channel-panel";
+
+          const header = document.createElement("div");
+          header.className = "channel-header";
+
+          const title = document.createElement("div");
+          title.className = "channel-title";
+          const strong = document.createElement("strong");
+          strong.textContent = definition.title;
+          const description = document.createElement("span");
+          description.textContent = definition.description;
+          title.append(strong, description);
+
+          const enabledLabel = document.createElement("label");
+          enabledLabel.className = "inline";
+          const enabled = document.createElement("input");
+          enabled.id = channelInputId(definition.type, "enabled");
+          enabled.type = "checkbox";
+          enabledLabel.append(enabled, document.createTextNode("启用"));
+          header.append(title, enabledLabel);
+
+          const grid = document.createElement("div");
+          grid.className = "grid";
+          for (const field of definition.fields) {
+            const label = document.createElement("label");
+            label.textContent = field.label;
+            const input = document.createElement("input");
+            input.id = channelInputId(definition.type, field.key);
+            input.autocomplete = "off";
+            label.append(input);
+            grid.append(label);
+          }
+
+          panel.append(header, grid);
+          channelListEl.append(panel);
+        }
       }
 
       function readNumber(field, name, min, max) {
@@ -551,46 +820,41 @@
       }
 
       function readChannels() {
-        const botToken = fields.botToken.value.trim();
-        const chatId = fields.chatId.value.trim();
-        const webhookUrl = fields.webhookUrl.value.trim();
-        const webhookSecret = fields.webhookSecret.value.trim();
-        if (fields.telegramEnabled.checked && (!botToken || !chatId)) {
-          throw new Error("启用 Telegram 时，Bot Token 和 Chat ID 必填。");
-        }
-        if (fields.webhookEnabled.checked && !webhookUrl) {
-          throw new Error("启用 Webhook 时，Webhook URL 必填。");
-        }
-        return [
-          {
-            type: "telegram",
-            enabled: fields.telegramEnabled.checked,
-            bot_token: botToken,
-            chat_id: chatId,
-          },
-          {
-            type: "webhook",
-            enabled: fields.webhookEnabled.checked,
-            url: webhookUrl,
-            secret: webhookSecret,
-          },
-        ];
+        return CHANNEL_DEFINITIONS.map(definition => {
+          const channel = {
+            type: definition.type,
+            enabled: channelEnabledField(definition.type).checked,
+          };
+          for (const field of definition.fields) {
+            const value = channelField(definition.type, field.key).value.trim();
+            if (channel.enabled && field.required && !value) {
+              throw new Error(`启用 ${definition.title} 时，${field.label} 必填。`);
+            }
+            channel[field.key] = value || definition.defaults[field.key] || "";
+          }
+          return channel;
+        });
       }
 
       function writeForm(config) {
         currentConfig = config;
-        const telegram = channelByType(config, "telegram");
-        const webhook = channelByType(config, "webhook");
         fields.enabled.checked = config.enabled;
         fields.cooldownMinutes.value = Math.round(config.cooldown_ms / 60000);
-        fields.telegramEnabled.checked = Boolean(telegram.enabled);
-        fields.botToken.value = telegram.bot_token || "";
-        fields.chatId.value = telegram.chat_id || "";
-        fields.webhookEnabled.checked = Boolean(webhook.enabled);
-        fields.webhookUrl.value = webhook.url || "";
-        fields.webhookSecret.value = webhook.secret || "";
+        writeChannels(config);
         renderGlobalRules(config.rules);
         renderNodes(config);
+        renderNodeNotice(config);
+      }
+
+      function writeChannels(config) {
+        for (const definition of CHANNEL_DEFINITIONS) {
+          const channel = channelByType(config, definition.type);
+          channelEnabledField(definition.type).checked = Boolean(channel.enabled);
+          for (const field of definition.fields) {
+            channelField(definition.type, field.key).value =
+              channel[field.key] || definition.defaults[field.key] || "";
+          }
+        }
       }
 
       function readSelectedNodes() {
@@ -623,11 +887,15 @@
 
       function renderNodes(config = currentConfig) {
         if (!availableNodes.length) {
-          nodeListEl.innerHTML = '<div class="muted">没有可选择的节点。</div>';
+          nodeNoticeEl.className = "notice";
+          nodeNoticeEl.textContent = "";
+          nodeListEl.className = "node-list";
+          nodeListEl.innerHTML = '<div class="node-empty muted">没有可选择的节点。</div>';
           return;
         }
         const selected = new Set((config.nodes || []).filter(item => item.enabled).map(item => item.uuid));
         const nodeConfig = new Map((config.nodes || []).map(item => [item.uuid, item]));
+        nodeListEl.className = "node-list bordered";
         nodeListEl.textContent = "";
         for (const node of availableNodes) {
           const saved = nodeConfig.get(node.uuid);
@@ -647,7 +915,9 @@
           name.textContent = node.name || node.uuid;
           const uuid = document.createElement("div");
           uuid.className = "node-uuid";
-          uuid.textContent = node.uuid;
+          uuid.textContent = nodesWithSummary.has(node.uuid)
+            ? node.uuid
+            : `${node.uuid} · 无监控数据`;
           text.append(name, uuid);
 
           const customize = document.createElement("button");
@@ -671,6 +941,35 @@
         }
       }
 
+      function renderNodeNotice(config = currentConfig) {
+        const selected = (config.nodes || []).filter(item => item.enabled);
+        const missing = selected.filter(item => !nodesWithSummary.has(item.uuid));
+        if (!missing.length) {
+          nodeNoticeEl.className = "notice";
+          nodeNoticeEl.textContent = "";
+          return;
+        }
+        nodeNoticeEl.className = "notice show";
+        nodeNoticeEl.textContent = "";
+        const title = document.createElement("strong");
+        title.textContent = `${missing.length} 个已保存节点没有监控数据`;
+        const desc = document.createElement("div");
+        desc.textContent = "这些节点会被跳过，不会触发告警。建议取消勾选后保存配置。";
+        const list = document.createElement("div");
+        list.className = "notice-list";
+        for (const node of missing.slice(0, 6)) {
+          const item = document.createElement("div");
+          item.textContent = `${node.name || "未命名"} · ${node.uuid}`;
+          list.append(item);
+        }
+        if (missing.length > 6) {
+          const item = document.createElement("div");
+          item.textContent = `还有 ${missing.length - 6} 个节点...`;
+          list.append(item);
+        }
+        nodeNoticeEl.append(title, desc, list);
+      }
+
       function mergeRules(base, overrides) {
         return {
           offline: { ...base.offline, ...((overrides && overrides.offline) || {}) },
@@ -685,19 +984,32 @@
         const uuids = Array.isArray(result && result.uuids) ? result.uuids : [];
         if (!uuids.length) {
           availableNodes = [];
+          nodesWithSummary = new Set();
           renderNodes();
           return;
         }
-        const metadataRows = await rpc("kv_get_multi_value", {
-          token,
-          namespace_key: uuids.map(uuid => ({ namespace: uuid, key: "metadata_name" })),
-        }).catch(() => []);
+        const [metadataRows, summaryRows] = await Promise.all([
+          rpc("kv_get_multi_value", {
+            token,
+            namespace_key: uuids.map(uuid => ({ namespace: uuid, key: "metadata_name" })),
+          }).catch(() => []),
+          rpc("agent_dynamic_summary_multi_last_query", {
+            token,
+            uuids,
+            fields: SUMMARY_FIELDS,
+          }).catch(() => []),
+        ]);
         const names = new Map();
         for (const row of Array.isArray(metadataRows) ? metadataRows : []) {
           if (row && row.key === "metadata_name" && typeof row.value === "string") {
             names.set(row.namespace, row.value);
           }
         }
+        nodesWithSummary = new Set(
+          (Array.isArray(summaryRows) ? summaryRows : [])
+            .filter(row => row && typeof row.uuid === "string")
+            .map(row => row.uuid),
+        );
         availableNodes = uuids.map(uuid => ({ uuid, name: names.get(uuid) || "" }));
         renderNodes();
       }
@@ -757,8 +1069,14 @@
           const { channels } = readForm();
           const enabled = channels.filter(channel => channel.enabled);
           if (!enabled.length) throw new Error("通知渠道未启用。");
-          for (const channel of enabled) {
-            await sendTestMessage(channel);
+          const results = await Promise.allSettled(enabled.map(sendTestMessage));
+          const failed = results.filter(result => result.status === "rejected");
+          if (failed.length) {
+            throw new Error(
+              failed
+                .map(result => result.reason && result.reason.message ? result.reason.message : String(result.reason))
+                .join("\n"),
+            );
           }
           show("测试消息已发送。", "ok");
         } catch (error) {
@@ -768,14 +1086,14 @@
 
       async function sendTestMessage(channel) {
         if (channel.type === "telegram") {
-          const response = await fetch(
+          const response = await fetchWithTimeout(
             `https://api.telegram.org/bot${channel.bot_token}/sendMessage`,
             {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({
                 chat_id: channel.chat_id,
-                text: "[INFO] NodeGet Alert 测试\n通知渠道配置可用。",
+                text: TEST_MESSAGE.message,
               }),
             },
           );
@@ -783,21 +1101,140 @@
           return;
         }
 
-        const headers = { "content-type": "application/json" };
-        if (channel.secret) headers["x-nodeget-alert-secret"] = channel.secret;
-        const response = await fetch(channel.url, {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            title: "NodeGet Alert 测试",
-            text: "通知渠道配置可用。",
-            severity: "info",
-            message: "[INFO] NodeGet Alert 测试\n通知渠道配置可用。",
-          }),
-        });
+        let response;
+        switch (channel.type) {
+          case "webhook":
+            response = await sendJson(channel.url, TEST_MESSAGE, {
+              "x-nodeget-alert-secret": channel.secret,
+            });
+            break;
+          case "serverchan":
+            response = await sendJson(`https://sctapi.ftqq.com/${channel.send_key}.send`, {
+              title: TEST_MESSAGE.title,
+              desp: TEST_MESSAGE.text,
+            });
+            break;
+          case "bark":
+            response = await sendJson(`${trimEnd(channel.server_url, "/")}/${channel.device_key}`, {
+              title: TEST_MESSAGE.title,
+              body: TEST_MESSAGE.text,
+              level: "active",
+            });
+            break;
+          case "pushplus":
+            response = await sendJson("https://www.pushplus.plus/send", {
+              token: channel.token,
+              title: TEST_MESSAGE.title,
+              content: TEST_MESSAGE.text,
+              template: "txt",
+              topic: channel.topic || undefined,
+            });
+            break;
+          case "ntfy":
+            response = await sendRaw(
+              `${trimEnd(channel.server_url, "/")}/${encodeURIComponent(channel.topic)}`,
+              TEST_MESSAGE.text,
+              {
+                title: TEST_MESSAGE.title,
+                priority: "3",
+                tags: "information_source",
+                authorization: channel.token ? `Bearer ${channel.token}` : "",
+              },
+            );
+            break;
+          case "feishu":
+            response = await sendJson(channel.webhook_url, {
+              msg_type: "text",
+              content: { text: TEST_MESSAGE.message },
+              ...(channel.secret ? await feishuSignature(channel.secret) : {}),
+            });
+            break;
+          case "dingtalk":
+            response = await sendJson(await dingtalkUrl(channel.webhook_url, channel.secret), {
+              msgtype: "text",
+              text: { content: TEST_MESSAGE.message },
+            });
+            break;
+          case "wecom":
+            response = await sendJson(channel.webhook_url, {
+              msgtype: "text",
+              text: { content: TEST_MESSAGE.message },
+            });
+            break;
+          default:
+            throw new Error(`不支持的通知渠道：${channel.type}`);
+        }
         if (!response.ok) throw new Error(await response.text());
       }
 
+      function sendJson(url, body, extraHeaders = {}) {
+        const headers = { "content-type": "application/json" };
+        for (const [key, value] of Object.entries(extraHeaders)) {
+          if (value) headers[key] = value;
+        }
+        return fetchWithTimeout(url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+        });
+      }
+
+      function sendRaw(url, body, extraHeaders = {}) {
+        const headers = {};
+        for (const [key, value] of Object.entries(extraHeaders)) {
+          if (value) headers[key] = value;
+        }
+        return fetchWithTimeout(url, {
+          method: "POST",
+          headers,
+          body,
+        });
+      }
+
+      function trimEnd(value, char) {
+        let out = value;
+        while (out.endsWith(char)) out = out.slice(0, -1);
+        return out;
+      }
+
+      async function feishuSignature(secret) {
+        const timestamp = Math.floor(Date.now() / 1000).toString();
+        return {
+          timestamp,
+          sign: await hmacSha256Base64("", `${timestamp}\n${secret}`),
+        };
+      }
+
+      async function dingtalkUrl(webhookUrl, secret) {
+        if (!secret) return webhookUrl;
+        const timestamp = Date.now().toString();
+        const sign = await hmacSha256Base64(`${timestamp}\n${secret}`, secret);
+        const url = new URL(webhookUrl);
+        url.searchParams.set("timestamp", timestamp);
+        url.searchParams.set("sign", sign);
+        return url.toString();
+      }
+
+      async function hmacSha256Base64(message, secret) {
+        const encoder = new TextEncoder();
+        const key = await crypto.subtle.importKey(
+          "raw",
+          encoder.encode(secret),
+          { name: "HMAC", hash: "SHA-256" },
+          false,
+          ["sign"],
+        );
+        const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
+        return bytesToBase64(new Uint8Array(signature));
+      }
+
+      function bytesToBase64(bytes) {
+        let binary = "";
+        for (const byte of bytes) binary += String.fromCharCode(byte);
+        return btoa(binary);
+      }
+
+      renderChannels();
       loadConfig();
     </script>
   </body>

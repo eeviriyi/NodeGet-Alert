@@ -1,4 +1,13 @@
-export type ChannelType = 'telegram' | 'webhook'
+export type ChannelType =
+  | 'telegram'
+  | 'webhook'
+  | 'serverchan'
+  | 'bark'
+  | 'pushplus'
+  | 'ntfy'
+  | 'feishu'
+  | 'dingtalk'
+  | 'wecom'
 
 export interface RuleBase {
   enabled: boolean
@@ -34,7 +43,56 @@ export interface WebhookChannelConfig {
   secret?: string
 }
 
-export type ChannelConfig = TelegramChannelConfig | WebhookChannelConfig
+export interface ServerChanChannelConfig {
+  type: 'serverchan'
+  enabled: boolean
+  send_key: string
+}
+
+export interface BarkChannelConfig {
+  type: 'bark'
+  enabled: boolean
+  server_url: string
+  device_key: string
+}
+
+export interface PushPlusChannelConfig {
+  type: 'pushplus'
+  enabled: boolean
+  token: string
+  topic?: string
+}
+
+export interface NtfyChannelConfig {
+  type: 'ntfy'
+  enabled: boolean
+  server_url: string
+  topic: string
+  token?: string
+}
+
+export interface SignedWebhookChannelConfig {
+  type: 'feishu' | 'dingtalk'
+  enabled: boolean
+  webhook_url: string
+  secret?: string
+}
+
+export interface WeComChannelConfig {
+  type: 'wecom'
+  enabled: boolean
+  webhook_url: string
+}
+
+export type ChannelConfig =
+  | TelegramChannelConfig
+  | WebhookChannelConfig
+  | ServerChanChannelConfig
+  | BarkChannelConfig
+  | PushPlusChannelConfig
+  | NtfyChannelConfig
+  | SignedWebhookChannelConfig
+  | WeComChannelConfig
 
 export interface MonitoredNode {
   uuid: string

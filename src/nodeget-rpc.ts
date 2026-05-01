@@ -4,14 +4,19 @@ interface JsonRpcResponse<T> {
   error?: { code: number; message: string; data?: unknown }
 }
 
+const DEFAULT_TIMEOUT_MS = 15000
+
+interface PendingCall {
+  resolve: (value: unknown) => void
+  reject: (reason: unknown) => void
+  timer: ReturnType<typeof setTimeout>
+}
+
 export class NodeGetRpcClient {
   private url: string
   private ws?: WebSocket
   private seq = 0
-  private pending = new Map<string, {
-    resolve: (value: unknown) => void
-    reject: (reason: unknown) => void
-  }>()
+  private pending = new Map<string, PendingCall>()
 
   constructor(url: string) {
     this.url = url
@@ -28,11 +33,20 @@ export class NodeGetRpcClient {
       const item = this.pending.get(response.id)
       if (!item) return
       this.pending.delete(response.id)
+      clearTimeout(item.timer)
       if (response.error) {
         item.reject(new Error(`${response.error.code}: ${response.error.message}`))
       } else {
         item.resolve(response.result)
       }
+    })
+
+    ws.addEventListener('close', () => {
+      this.rejectPending(new Error(`websocket closed: ${this.url}`))
+    })
+
+    ws.addEventListener('error', () => {
+      this.rejectPending(new Error(`websocket error: ${this.url}`))
     })
 
     await new Promise<void>((resolve, reject) => {
@@ -51,9 +65,14 @@ export class NodeGetRpcClient {
     const id = `nodeget-alert-${++this.seq}`
     const payload = JSON.stringify({ jsonrpc: '2.0', id, method, params })
     const result = new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        reject(new Error(`rpc timeout after ${DEFAULT_TIMEOUT_MS}ms: ${method}`))
+      }, DEFAULT_TIMEOUT_MS)
       this.pending.set(id, {
         resolve: value => resolve(value as T),
         reject,
+        timer,
       })
     })
     ws.send(payload)
@@ -62,5 +81,13 @@ export class NodeGetRpcClient {
 
   close(): void {
     this.ws?.close()
+  }
+
+  private rejectPending(error: Error): void {
+    for (const [id, item] of this.pending) {
+      this.pending.delete(id)
+      clearTimeout(item.timer)
+      item.reject(error)
+    }
   }
 }
