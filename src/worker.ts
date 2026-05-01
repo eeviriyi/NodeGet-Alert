@@ -3,6 +3,7 @@ import { CONFIG_KEY, CONFIG_NAMESPACE, DEFAULT_CONFIG, STATE_NAMESPACE } from '.
 import type {
   AlertConfig,
   AlertMessage,
+  AlertRules,
   AlertState,
   AlertType,
   DynamicSummary,
@@ -93,17 +94,11 @@ async function loadRuntimeConfig(
 
 function normalizeConfig(value: unknown): AlertConfig {
   const source = value && typeof value === 'object' ? (value as Partial<AlertConfig>) : {}
-  const thresholds = source.thresholds ?? DEFAULT_CONFIG.thresholds
   const channel = source.channel ?? DEFAULT_CONFIG.channel
   return {
     enabled: typeof source.enabled === 'boolean' ? source.enabled : DEFAULT_CONFIG.enabled,
-    offline_ms: numberOr(source.offline_ms, DEFAULT_CONFIG.offline_ms),
     cooldown_ms: numberOr(source.cooldown_ms, DEFAULT_CONFIG.cooldown_ms),
-    thresholds: {
-      cpu_pct: numberOr(thresholds.cpu_pct, DEFAULT_CONFIG.thresholds.cpu_pct),
-      memory_pct: numberOr(thresholds.memory_pct, DEFAULT_CONFIG.thresholds.memory_pct),
-      disk_pct: numberOr(thresholds.disk_pct, DEFAULT_CONFIG.thresholds.disk_pct),
-    },
+    rules: normalizeRules(source as Partial<AlertConfig> & Record<string, unknown>),
     channel: {
       type: 'telegram',
       enabled: typeof channel.enabled === 'boolean' ? channel.enabled : false,
@@ -118,6 +113,55 @@ function numberOr(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
+function boolOr(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback
+}
+
+function normalizeRules(source: Partial<AlertConfig> & Record<string, unknown>): AlertRules {
+  const legacyThresholds =
+    source.thresholds && typeof source.thresholds === 'object'
+      ? (source.thresholds as Record<string, unknown>)
+      : {}
+  const rules =
+    source.rules && typeof source.rules === 'object'
+      ? (source.rules as Record<string, Record<string, unknown> | undefined>)
+      : {}
+
+  return {
+    offline: {
+      enabled: boolOr(rules.offline?.enabled, DEFAULT_CONFIG.rules.offline.enabled),
+      threshold_ms: numberOr(
+        rules.offline?.threshold_ms,
+        numberOr(source.offline_ms, DEFAULT_CONFIG.rules.offline.threshold_ms),
+      ),
+    },
+    cpu: {
+      enabled: boolOr(rules.cpu?.enabled, DEFAULT_CONFIG.rules.cpu.enabled),
+      threshold_pct: numberOr(
+        rules.cpu?.threshold_pct,
+        numberOr(legacyThresholds.cpu_pct, DEFAULT_CONFIG.rules.cpu.threshold_pct),
+      ),
+      duration_ms: numberOr(rules.cpu?.duration_ms, DEFAULT_CONFIG.rules.cpu.duration_ms),
+    },
+    memory: {
+      enabled: boolOr(rules.memory?.enabled, DEFAULT_CONFIG.rules.memory.enabled),
+      threshold_pct: numberOr(
+        rules.memory?.threshold_pct,
+        numberOr(legacyThresholds.memory_pct, DEFAULT_CONFIG.rules.memory.threshold_pct),
+      ),
+      duration_ms: numberOr(rules.memory?.duration_ms, DEFAULT_CONFIG.rules.memory.duration_ms),
+    },
+    disk: {
+      enabled: boolOr(rules.disk?.enabled, DEFAULT_CONFIG.rules.disk.enabled),
+      threshold_pct: numberOr(
+        rules.disk?.threshold_pct,
+        numberOr(legacyThresholds.disk_pct, DEFAULT_CONFIG.rules.disk.threshold_pct),
+      ),
+      duration_ms: numberOr(rules.disk?.duration_ms, DEFAULT_CONFIG.rules.disk.duration_ms),
+    },
+  }
+}
+
 function normalizeNodes(value: unknown): MonitoredNode[] {
   if (!Array.isArray(value)) return []
   return value
@@ -128,9 +172,38 @@ function normalizeNodes(value: unknown): MonitoredNode[] {
         uuid: typeof source.uuid === 'string' ? source.uuid : '',
         name: typeof source.name === 'string' ? source.name : undefined,
         enabled: typeof source.enabled === 'boolean' ? source.enabled : true,
+        rules: normalizeNodeRules(source.rules),
       }
     })
     .filter(node => node.uuid)
+}
+
+function normalizeNodeRules(value: unknown): MonitoredNode['rules'] | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const source = value as Record<string, Record<string, unknown> | undefined>
+  return {
+    offline: normalizePartialOfflineRule(source.offline),
+    cpu: normalizePartialPercentRule(source.cpu),
+    memory: normalizePartialPercentRule(source.memory),
+    disk: normalizePartialPercentRule(source.disk),
+  }
+}
+
+function normalizePartialOfflineRule(value: Record<string, unknown> | undefined) {
+  if (!value || typeof value !== 'object') return undefined
+  return {
+    enabled: typeof value.enabled === 'boolean' ? value.enabled : undefined,
+    threshold_ms: typeof value.threshold_ms === 'number' ? value.threshold_ms : undefined,
+  }
+}
+
+function normalizePartialPercentRule(value: Record<string, unknown> | undefined) {
+  if (!value || typeof value !== 'object') return undefined
+  return {
+    enabled: typeof value.enabled === 'boolean' ? value.enabled : undefined,
+    threshold_pct: typeof value.threshold_pct === 'number' ? value.threshold_pct : undefined,
+    duration_ms: typeof value.duration_ms === 'number' ? value.duration_ms : undefined,
+  }
 }
 
 async function dynamicSummaryMulti(token: string, uuids: string[]): Promise<DynamicSummary[]> {
@@ -158,6 +231,7 @@ interface AlertCheck {
   name: string
   type: AlertType
   firing: boolean
+  durationMs: number
   value?: number
   threshold?: number
   message: string
@@ -178,60 +252,82 @@ function buildChecks(
   const checks: AlertCheck[] = []
   const uuid = node.uuid
   const name = node.name?.trim() || uuid
+  const rules = mergeRules(config.rules, node.rules)
   const ts = row.timestamp ?? 0
   const offlineSeconds = ts ? Math.round((now - ts) / 1000) : null
 
-  checks.push({
-    key: stateKey(uuid, 'offline'),
-    uuid,
-    name,
-    type: 'offline',
-    firing: !ts || now - ts > config.offline_ms,
-    value: offlineSeconds ?? undefined,
-    threshold: Math.round(config.offline_ms / 1000),
-    message: ts ? `最后上报于 ${offlineSeconds} 秒前` : '从未上报',
-  })
+  if (rules.offline.enabled) {
+    checks.push({
+      key: stateKey(uuid, 'offline'),
+      uuid,
+      name,
+      type: 'offline',
+      firing: !ts || now - ts > rules.offline.threshold_ms,
+      durationMs: 0,
+      value: offlineSeconds ?? undefined,
+      threshold: Math.round(rules.offline.threshold_ms / 1000),
+      message: ts ? `最后上报于 ${offlineSeconds} 秒前` : '从未上报',
+    })
+  }
 
   const cpu = typeof row.cpu_usage === 'number' ? row.cpu_usage : undefined
-  checks.push({
-    key: stateKey(uuid, 'cpu'),
-    uuid,
-    name,
-    type: 'cpu',
-    firing: cpu != null && cpu >= config.thresholds.cpu_pct,
-    value: cpu,
-    threshold: config.thresholds.cpu_pct,
-    message: cpu == null ? 'CPU 未知' : `CPU ${cpu.toFixed(1)}%`,
-  })
+  if (rules.cpu.enabled) {
+    checks.push({
+      key: stateKey(uuid, 'cpu'),
+      uuid,
+      name,
+      type: 'cpu',
+      firing: cpu != null && cpu >= rules.cpu.threshold_pct,
+      durationMs: rules.cpu.duration_ms,
+      value: cpu,
+      threshold: rules.cpu.threshold_pct,
+      message: cpu == null ? 'CPU 未知' : `CPU ${cpu.toFixed(1)}%`,
+    })
+  }
 
   const mem = percent(row.used_memory, row.total_memory)
-  checks.push({
-    key: stateKey(uuid, 'memory'),
-    uuid,
-    name,
-    type: 'memory',
-    firing: mem != null && mem >= config.thresholds.memory_pct,
-    value: mem,
-    threshold: config.thresholds.memory_pct,
-    message: mem == null ? '内存未知' : `内存 ${mem.toFixed(1)}%`,
-  })
+  if (rules.memory.enabled) {
+    checks.push({
+      key: stateKey(uuid, 'memory'),
+      uuid,
+      name,
+      type: 'memory',
+      firing: mem != null && mem >= rules.memory.threshold_pct,
+      durationMs: rules.memory.duration_ms,
+      value: mem,
+      threshold: rules.memory.threshold_pct,
+      message: mem == null ? '内存未知' : `内存 ${mem.toFixed(1)}%`,
+    })
+  }
 
   const disk =
     row.total_space && row.available_space != null
       ? ((row.total_space - row.available_space) / row.total_space) * 100
       : undefined
-  checks.push({
-    key: stateKey(uuid, 'disk'),
-    uuid,
-    name,
-    type: 'disk',
-    firing: disk != null && disk >= config.thresholds.disk_pct,
-    value: disk,
-    threshold: config.thresholds.disk_pct,
-    message: disk == null ? '磁盘未知' : `磁盘 ${disk.toFixed(1)}%`,
-  })
+  if (rules.disk.enabled) {
+    checks.push({
+      key: stateKey(uuid, 'disk'),
+      uuid,
+      name,
+      type: 'disk',
+      firing: disk != null && disk >= rules.disk.threshold_pct,
+      durationMs: rules.disk.duration_ms,
+      value: disk,
+      threshold: rules.disk.threshold_pct,
+      message: disk == null ? '磁盘未知' : `磁盘 ${disk.toFixed(1)}%`,
+    })
+  }
 
   return checks
+}
+
+function mergeRules(rules: AlertRules, overrides: MonitoredNode['rules'] | undefined): AlertRules {
+  return {
+    offline: { ...rules.offline, ...(overrides?.offline ?? {}) },
+    cpu: { ...rules.cpu, ...(overrides?.cpu ?? {}) },
+    memory: { ...rules.memory, ...(overrides?.memory ?? {}) },
+    disk: { ...rules.disk, ...(overrides?.disk ?? {}) },
+  }
 }
 
 function evaluateChecks(
@@ -247,6 +343,23 @@ function evaluateChecks(
     const wasFiring = old?.status === 'firing'
 
     if (check.firing) {
+      const firstSeenAt = old?.status === 'pending' || wasFiring ? old.first_seen_at : now
+      const ready = now - firstSeenAt >= check.durationMs
+      if (!ready) {
+        updates.push({
+          key: check.key,
+          value: {
+            status: 'pending',
+            first_seen_at: firstSeenAt,
+            last_seen_at: now,
+            last_sent_at: old?.last_sent_at ?? 0,
+            last_value: check.value,
+            message: check.message,
+          },
+        })
+        continue
+      }
+
       const shouldSend =
         !wasFiring || !old?.last_sent_at || now - old.last_sent_at >= config.cooldown_ms
 
@@ -255,7 +368,8 @@ function evaluateChecks(
         message: shouldSend ? firingMessage(check, wasFiring) : undefined,
         value: {
           status: 'firing',
-          first_seen_at: wasFiring ? old.first_seen_at : now,
+          first_seen_at: firstSeenAt,
+          last_seen_at: now,
           last_sent_at: shouldSend ? now : old?.last_sent_at ?? 0,
           last_value: check.value,
           message: check.message,
@@ -270,6 +384,7 @@ function evaluateChecks(
       value: {
         status: 'ok',
         first_seen_at: old?.first_seen_at ?? now,
+        last_seen_at: now,
         last_sent_at: wasFiring ? now : old?.last_sent_at ?? 0,
         last_value: check.value,
         message: check.message,
@@ -348,7 +463,7 @@ function isAlertState(value: unknown): value is AlertState {
   if (!value || typeof value !== 'object') return false
   const record = value as Record<string, unknown>
   return (
-    (record.status === 'ok' || record.status === 'firing') &&
+    (record.status === 'ok' || record.status === 'pending' || record.status === 'firing') &&
     typeof record.last_sent_at === 'number' &&
     typeof record.first_seen_at === 'number'
   )

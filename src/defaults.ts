@@ -7,12 +7,27 @@ export const DEFAULT_CRON = '0 * * * * *'
 
 export const DEFAULT_CONFIG: AlertConfig = {
   enabled: false,
-  offline_ms: 180000,
   cooldown_ms: 1800000,
-  thresholds: {
-    cpu_pct: 90,
-    memory_pct: 90,
-    disk_pct: 90,
+  rules: {
+    offline: {
+      enabled: true,
+      threshold_ms: 180000,
+    },
+    cpu: {
+      enabled: true,
+      threshold_pct: 90,
+      duration_ms: 300000,
+    },
+    memory: {
+      enabled: true,
+      threshold_pct: 90,
+      duration_ms: 300000,
+    },
+    disk: {
+      enabled: true,
+      threshold_pct: 90,
+      duration_ms: 300000,
+    },
   },
   channel: {
     type: 'telegram',

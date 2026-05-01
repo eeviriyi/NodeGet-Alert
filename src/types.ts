@@ -1,9 +1,23 @@
 export type ChannelType = 'telegram'
 
-export interface Thresholds {
-  cpu_pct: number
-  memory_pct: number
-  disk_pct: number
+export interface RuleBase {
+  enabled: boolean
+}
+
+export interface OfflineRule extends RuleBase {
+  threshold_ms: number
+}
+
+export interface PercentRule extends RuleBase {
+  threshold_pct: number
+  duration_ms: number
+}
+
+export interface AlertRules {
+  offline: OfflineRule
+  cpu: PercentRule
+  memory: PercentRule
+  disk: PercentRule
 }
 
 export interface ChannelConfig {
@@ -17,13 +31,13 @@ export interface MonitoredNode {
   uuid: string
   name?: string
   enabled: boolean
+  rules?: PartialAlertRules
 }
 
 export interface AlertConfig {
   enabled: boolean
-  offline_ms: number
   cooldown_ms: number
-  thresholds: Thresholds
+  rules: AlertRules
   channel: ChannelConfig
   nodes: MonitoredNode[]
 }
@@ -35,6 +49,13 @@ export interface AlertMessage {
 }
 
 export type AlertType = 'offline' | 'cpu' | 'memory' | 'disk'
+
+export type PartialAlertRules = {
+  offline?: Partial<OfflineRule>
+  cpu?: Partial<PercentRule>
+  memory?: Partial<PercentRule>
+  disk?: Partial<PercentRule>
+}
 
 export interface DynamicSummary {
   uuid: string
@@ -48,9 +69,10 @@ export interface DynamicSummary {
 }
 
 export interface AlertState {
-  status: 'ok' | 'firing'
+  status: 'ok' | 'pending' | 'firing'
   last_sent_at: number
   first_seen_at: number
+  last_seen_at?: number
   last_value?: number
   message?: string
 }

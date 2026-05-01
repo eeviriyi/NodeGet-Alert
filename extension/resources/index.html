@@ -54,7 +54,8 @@
         font-size: 13px;
         font-weight: 600;
       }
-      input {
+      input,
+      select {
         box-sizing: border-box;
         width: 100%;
         border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
@@ -74,12 +75,33 @@
       }
       .node-row {
         display: grid;
-        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-columns: auto minmax(0, 1fr) auto;
         align-items: center;
         gap: 10px;
         border: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
         border-radius: 6px;
         padding: 9px 10px;
+      }
+      .node-rules {
+        grid-column: 1 / -1;
+        display: none;
+        gap: 12px;
+        border-top: 1px solid color-mix(in srgb, CanvasText 10%, transparent);
+        padding-top: 10px;
+      }
+      .node-row.custom .node-rules {
+        display: grid;
+      }
+      .rule-grid {
+        display: grid;
+        grid-template-columns: minmax(120px, 1fr) repeat(3, minmax(92px, 120px));
+        gap: 10px;
+        align-items: end;
+      }
+      .rule-title {
+        align-self: center;
+        font-size: 13px;
+        font-weight: 700;
       }
       .node-name {
         overflow: hidden;
@@ -152,10 +174,6 @@
               启用告警
             </label>
             <label>
-              离线阈值（秒）
-              <input id="offlineSeconds" type="number" min="10" step="10" />
-            </label>
-            <label>
               重复提醒冷却时间（分钟）
               <input id="cooldownMinutes" type="number" min="1" step="1" />
             </label>
@@ -163,21 +181,8 @@
         </section>
 
         <section>
-          <h2>阈值</h2>
-          <div class="grid">
-            <label>
-              CPU（%）
-              <input id="cpuPct" type="number" min="1" max="100" step="1" />
-            </label>
-            <label>
-              内存（%）
-              <input id="memoryPct" type="number" min="1" max="100" step="1" />
-            </label>
-            <label>
-              磁盘（%）
-              <input id="diskPct" type="number" min="1" max="100" step="1" />
-            </label>
-          </div>
+          <h2>全局规则</h2>
+          <div id="globalRules"></div>
         </section>
 
         <section>
@@ -219,9 +224,13 @@
       const CONFIG_KEY = "config";
       const DEFAULT_CONFIG = {
         enabled: false,
-        offline_ms: 180000,
         cooldown_ms: 1800000,
-        thresholds: { cpu_pct: 90, memory_pct: 90, disk_pct: 90 },
+        rules: {
+          offline: { enabled: true, threshold_ms: 180000 },
+          cpu: { enabled: true, threshold_pct: 90, duration_ms: 300000 },
+          memory: { enabled: true, threshold_pct: 90, duration_ms: 300000 },
+          disk: { enabled: true, threshold_pct: 90, duration_ms: 300000 },
+        },
         channel: {
           type: "telegram",
           enabled: false,
@@ -235,16 +244,20 @@
       const token = qs.get("token") || "";
       const statusEl = document.querySelector("#status");
       const nodeListEl = document.querySelector("#nodeList");
+      const globalRulesEl = document.querySelector("#globalRules");
       let availableNodes = [];
       let currentConfig = DEFAULT_CONFIG;
 
+      const RULES = [
+        { key: "offline", label: "离线", kind: "offline" },
+        { key: "cpu", label: "CPU", kind: "percent" },
+        { key: "memory", label: "内存", kind: "percent" },
+        { key: "disk", label: "磁盘", kind: "percent" },
+      ];
+
       const fields = {
         enabled: document.querySelector("#enabled"),
-        offlineSeconds: document.querySelector("#offlineSeconds"),
         cooldownMinutes: document.querySelector("#cooldownMinutes"),
-        cpuPct: document.querySelector("#cpuPct"),
-        memoryPct: document.querySelector("#memoryPct"),
-        diskPct: document.querySelector("#diskPct"),
         telegramEnabled: document.querySelector("#telegramEnabled"),
         botToken: document.querySelector("#botToken"),
         chatId: document.querySelector("#chatId"),
@@ -296,10 +309,45 @@
 
       function normalize(value) {
         const cfg = value && typeof value === "object" ? value : {};
+        const legacyThresholds = cfg.thresholds || {};
+        const rules = cfg.rules || {};
         return {
           ...DEFAULT_CONFIG,
           ...cfg,
-          thresholds: { ...DEFAULT_CONFIG.thresholds, ...(cfg.thresholds || {}) },
+          rules: {
+            offline: {
+              ...DEFAULT_CONFIG.rules.offline,
+              ...(rules.offline || {}),
+              threshold_ms:
+                (rules.offline && rules.offline.threshold_ms) ||
+                cfg.offline_ms ||
+                DEFAULT_CONFIG.rules.offline.threshold_ms,
+            },
+            cpu: {
+              ...DEFAULT_CONFIG.rules.cpu,
+              ...(rules.cpu || {}),
+              threshold_pct:
+                (rules.cpu && rules.cpu.threshold_pct) ||
+                legacyThresholds.cpu_pct ||
+                DEFAULT_CONFIG.rules.cpu.threshold_pct,
+            },
+            memory: {
+              ...DEFAULT_CONFIG.rules.memory,
+              ...(rules.memory || {}),
+              threshold_pct:
+                (rules.memory && rules.memory.threshold_pct) ||
+                legacyThresholds.memory_pct ||
+                DEFAULT_CONFIG.rules.memory.threshold_pct,
+            },
+            disk: {
+              ...DEFAULT_CONFIG.rules.disk,
+              ...(rules.disk || {}),
+              threshold_pct:
+                (rules.disk && rules.disk.threshold_pct) ||
+                legacyThresholds.disk_pct ||
+                DEFAULT_CONFIG.rules.disk.threshold_pct,
+            },
+          },
           channel: { ...DEFAULT_CONFIG.channel, ...(cfg.channel || {}) },
           nodes: Array.isArray(cfg.nodes) ? cfg.nodes.filter(item => item && item.uuid) : [],
         };
@@ -315,12 +363,123 @@
         return value;
       }
 
+      function ruleInputId(scope, key, field) {
+        return `${scope}-${key}-${field}`;
+      }
+
+      function renderGlobalRules(rules) {
+        globalRulesEl.textContent = "";
+        globalRulesEl.append(createRulesEditor("global", rules, false));
+      }
+
+      function createRulesEditor(scope, rules, allowInherit) {
+        const wrap = document.createElement("div");
+        wrap.className = "node-rules";
+        if (!allowInherit) wrap.style.display = "grid";
+
+        if (allowInherit) {
+          const modeLabel = document.createElement("label");
+          modeLabel.textContent = "规则模式";
+          const select = document.createElement("select");
+          select.dataset.ruleMode = scope;
+          select.innerHTML = '<option value="inherit">使用全局规则</option><option value="custom">自定义规则</option>';
+          select.value = rules ? "custom" : "inherit";
+          modeLabel.append(select);
+          wrap.append(modeLabel);
+        }
+
+        for (const rule of RULES) {
+          const row = document.createElement("div");
+          row.className = "rule-grid";
+
+          const title = document.createElement("div");
+          title.className = "rule-title";
+          title.textContent = rule.label;
+          row.append(title);
+
+          const enabledLabel = document.createElement("label");
+          enabledLabel.className = "inline";
+          const enabled = document.createElement("input");
+          enabled.type = "checkbox";
+          enabled.id = ruleInputId(scope, rule.key, "enabled");
+          enabled.checked = (rules && rules[rule.key] && rules[rule.key].enabled) ?? true;
+          enabledLabel.append(enabled, document.createTextNode("启用"));
+          row.append(enabledLabel);
+
+          const thresholdLabel = document.createElement("label");
+          thresholdLabel.textContent = rule.kind === "offline" ? "阈值（秒）" : "阈值（%）";
+          const threshold = document.createElement("input");
+          threshold.type = "number";
+          threshold.min = rule.kind === "offline" ? "10" : "1";
+          threshold.max = rule.kind === "offline" ? "" : "100";
+          threshold.step = rule.kind === "offline" ? "10" : "1";
+          threshold.id = ruleInputId(scope, rule.key, "threshold");
+          const defaultRule = DEFAULT_CONFIG.rules[rule.key];
+          const value = rules && rules[rule.key] ? rules[rule.key] : defaultRule;
+          threshold.value =
+            rule.kind === "offline"
+              ? Math.round((value.threshold_ms ?? defaultRule.threshold_ms) / 1000)
+              : value.threshold_pct ?? defaultRule.threshold_pct;
+          thresholdLabel.append(threshold);
+          row.append(thresholdLabel);
+
+          const durationLabel = document.createElement("label");
+          durationLabel.textContent = "持续（分钟）";
+          const duration = document.createElement("input");
+          duration.type = "number";
+          duration.min = "0";
+          duration.step = "1";
+          duration.disabled = rule.kind === "offline";
+          duration.id = ruleInputId(scope, rule.key, "duration");
+          duration.value =
+            rule.kind === "offline"
+              ? 0
+              : Math.round((value.duration_ms ?? defaultRule.duration_ms) / 60000);
+          durationLabel.append(duration);
+          row.append(durationLabel);
+
+          wrap.append(row);
+        }
+
+        return wrap;
+      }
+
+      function readRules(scope, offlineMsOverride) {
+        return {
+          offline: {
+            enabled: readRuleEnabled(scope, "offline"),
+            threshold_ms:
+              offlineMsOverride ??
+              readNumber(
+                document.querySelector(`#${cssEscape(ruleInputId(scope, "offline", "threshold"))}`),
+                "离线阈值",
+                10,
+              ) *
+                1000,
+          },
+          cpu: readPercentRule(scope, "cpu", "CPU"),
+          memory: readPercentRule(scope, "memory", "内存"),
+          disk: readPercentRule(scope, "disk", "磁盘"),
+        };
+      }
+
+      function readPercentRule(scope, key, label) {
+        const threshold = document.querySelector(`#${cssEscape(ruleInputId(scope, key, "threshold"))}`);
+        const duration = document.querySelector(`#${cssEscape(ruleInputId(scope, key, "duration"))}`);
+        return {
+          enabled: readRuleEnabled(scope, key),
+          threshold_pct: readNumber(threshold, `${label} 阈值`, 1, 100),
+          duration_ms: readNumber(duration, `${label} 持续时间`, 0) * 60 * 1000,
+        };
+      }
+
+      function readRuleEnabled(scope, key) {
+        const field = document.querySelector(`#${cssEscape(ruleInputId(scope, key, "enabled"))}`);
+        return Boolean(field && field.checked);
+      }
+
       function readForm() {
-        const offlineSeconds = readNumber(fields.offlineSeconds, "离线阈值", 10);
         const cooldownMinutes = readNumber(fields.cooldownMinutes, "重复提醒冷却时间", 1);
-        const cpuPct = readNumber(fields.cpuPct, "CPU 阈值", 1, 100);
-        const memoryPct = readNumber(fields.memoryPct, "内存阈值", 1, 100);
-        const diskPct = readNumber(fields.diskPct, "磁盘阈值", 1, 100);
         const botToken = fields.botToken.value.trim();
         const chatId = fields.chatId.value.trim();
         if (fields.telegramEnabled.checked && (!botToken || !chatId)) {
@@ -329,13 +488,8 @@
 
         return {
           enabled: fields.enabled.checked,
-          offline_ms: offlineSeconds * 1000,
           cooldown_ms: cooldownMinutes * 60 * 1000,
-          thresholds: {
-            cpu_pct: cpuPct,
-            memory_pct: memoryPct,
-            disk_pct: diskPct,
-          },
+          rules: readRules("global"),
           channel: {
             type: "telegram",
             enabled: fields.telegramEnabled.checked,
@@ -349,14 +503,11 @@
       function writeForm(config) {
         currentConfig = config;
         fields.enabled.checked = config.enabled;
-        fields.offlineSeconds.value = Math.round(config.offline_ms / 1000);
         fields.cooldownMinutes.value = Math.round(config.cooldown_ms / 60000);
-        fields.cpuPct.value = config.thresholds.cpu_pct;
-        fields.memoryPct.value = config.thresholds.memory_pct;
-        fields.diskPct.value = config.thresholds.disk_pct;
         fields.telegramEnabled.checked = config.channel.enabled;
         fields.botToken.value = config.channel.bot_token;
         fields.chatId.value = config.channel.chat_id;
+        renderGlobalRules(config.rules);
         renderNodes(config);
       }
 
@@ -364,13 +515,23 @@
         return availableNodes
           .map(node => {
             const checkbox = document.querySelector(`[data-node="${cssEscape(node.uuid)}"]`);
-            return {
+            const scope = nodeScope(node.uuid);
+            const mode = document.querySelector(`[data-rule-mode="${cssEscape(scope)}"]`);
+            const selected = {
               uuid: node.uuid,
               name: node.name,
               enabled: Boolean(checkbox && checkbox.checked),
             };
+            if (selected.enabled && mode && mode.value === "custom") {
+              selected.rules = readRules(scope);
+            }
+            return selected;
           })
           .filter(node => node.enabled);
+      }
+
+      function nodeScope(uuid) {
+        return `node-${uuid.replace(/[^a-zA-Z0-9_-]/g, "_")}`;
       }
 
       function cssEscape(value) {
@@ -384,10 +545,14 @@
           return;
         }
         const selected = new Set((config.nodes || []).filter(item => item.enabled).map(item => item.uuid));
+        const nodeConfig = new Map((config.nodes || []).map(item => [item.uuid, item]));
         nodeListEl.textContent = "";
         for (const node of availableNodes) {
+          const saved = nodeConfig.get(node.uuid);
+          const scope = nodeScope(node.uuid);
           const row = document.createElement("label");
           row.className = "node-row";
+          if (saved && saved.rules) row.classList.add("custom");
 
           const checkbox = document.createElement("input");
           checkbox.type = "checkbox";
@@ -402,9 +567,35 @@
           uuid.className = "node-uuid";
           uuid.textContent = node.uuid;
           text.append(name, uuid);
-          row.append(checkbox, text);
+
+          const customize = document.createElement("button");
+          customize.type = "button";
+          customize.className = "secondary";
+          customize.textContent = saved && saved.rules ? "自定义" : "规则";
+
+          const rules = createRulesEditor(scope, saved && saved.rules ? mergeRules(config.rules, saved.rules) : null, true);
+          const mode = rules.querySelector(`[data-rule-mode="${cssEscape(scope)}"]`);
+          mode.addEventListener("change", () => {
+            row.classList.toggle("custom", mode.value === "custom");
+            customize.textContent = mode.value === "custom" ? "自定义" : "规则";
+          });
+          customize.addEventListener("click", () => {
+            mode.value = mode.value === "custom" ? "inherit" : "custom";
+            mode.dispatchEvent(new Event("change"));
+          });
+
+          row.append(checkbox, text, customize, rules);
           nodeListEl.append(row);
         }
+      }
+
+      function mergeRules(base, overrides) {
+        return {
+          offline: { ...base.offline, ...((overrides && overrides.offline) || {}) },
+          cpu: { ...base.cpu, ...((overrides && overrides.cpu) || {}) },
+          memory: { ...base.memory, ...((overrides && overrides.memory) || {}) },
+          disk: { ...base.disk, ...((overrides && overrides.disk) || {}) },
+        };
       }
 
       async function loadNodes() {
