@@ -27,6 +27,13 @@ export function normalizeRules(source: Record<string, unknown>): AlertRules {
     cpu: normalizePercentRule('cpu', readRule(rules.cpu), legacyThresholds.cpu_pct),
     memory: normalizePercentRule('memory', readRule(rules.memory), legacyThresholds.memory_pct),
     disk: normalizePercentRule('disk', readRule(rules.disk), legacyThresholds.disk_pct),
+    expire: {
+      enabled: boolOr(readRule(rules.expire).enabled, DEFAULT_CONFIG.rules.expire.enabled),
+      warn_days: numberOr(
+        readRule(rules.expire).warn_days,
+        DEFAULT_CONFIG.rules.expire.warn_days,
+      ),
+    },
   }
 }
 
@@ -160,6 +167,7 @@ function normalizeNodeRules(value: unknown): MonitoredNode['rules'] | undefined 
     cpu: normalizePartialPercentRule(value.cpu),
     memory: normalizePartialPercentRule(value.memory),
     disk: normalizePartialPercentRule(value.disk),
+    expire: normalizePartialExpireRule(value.expire),
   }
 }
 
@@ -177,6 +185,14 @@ function normalizePartialPercentRule(value: unknown) {
     enabled: typeof value.enabled === 'boolean' ? value.enabled : undefined,
     threshold_pct: typeof value.threshold_pct === 'number' ? value.threshold_pct : undefined,
     duration_ms: typeof value.duration_ms === 'number' ? value.duration_ms : undefined,
+  }
+}
+
+function normalizePartialExpireRule(value: unknown) {
+  if (!isRecord(value)) return undefined
+  return {
+    enabled: typeof value.enabled === 'boolean' ? value.enabled : undefined,
+    warn_days: typeof value.warn_days === 'number' ? value.warn_days : undefined,
   }
 }
 

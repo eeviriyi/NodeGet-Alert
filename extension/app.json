@@ -35,6 +35,11 @@
           "kv": {
             "read": "metadata_name"
           }
+        },
+        {
+          "kv": {
+            "read": "metadata_expire_time"
+          }
         }
       ],
       "scopes": [

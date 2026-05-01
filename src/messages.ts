@@ -13,7 +13,7 @@ export function firingMessage(check: AlertCheck, repeated: boolean): AlertMessag
       `阈值：${formatValue(check.threshold, check.type)}`,
       `详情：${check.message}`,
     ].join('\n'),
-    severity: check.type === 'offline' ? 'critical' : 'warning',
+    severity: check.type === 'offline' || expired(check) ? 'critical' : 'warning',
   }
 }
 
@@ -44,11 +44,18 @@ function alertTypeLabel(type: AlertType): string {
       return '内存'
     case 'disk':
       return '磁盘'
+    case 'expire':
+      return '到期'
   }
 }
 
 function formatValue(value: number | undefined, type: AlertType): string {
   if (value == null || !Number.isFinite(value)) return '-'
   if (type === 'offline') return `${Math.round(value)}s`
+  if (type === 'expire') return `${Math.round(value)}天`
   return `${value.toFixed(1)}%`
+}
+
+function expired(check: AlertCheck): boolean {
+  return check.type === 'expire' && typeof check.value === 'number' && check.value < 0
 }

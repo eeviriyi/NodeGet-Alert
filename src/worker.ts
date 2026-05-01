@@ -3,7 +3,14 @@ import { normalizeConfig } from './config-normalize'
 import { CONFIG_KEY, CONFIG_NAMESPACE, DEFAULT_CONFIG, STATE_NAMESPACE } from './defaults'
 import { buildAllChecks, SUMMARY_FIELDS } from './rules'
 import { evaluateChecks, isAlertState } from './state'
-import type { AlertConfig, AlertState, AlertType, DynamicSummary, StateKvRow } from './types'
+import type {
+  AlertConfig,
+  AlertState,
+  AlertType,
+  DynamicSummary,
+  NodeMetadata,
+  StateKvRow,
+} from './types'
 
 declare function nodeget(method: string, params: Record<string, unknown>): Promise<{ result?: unknown }>
 
@@ -30,13 +37,16 @@ export default {
 
     const now = Date.now()
     const uuids = nodes.map(node => node.uuid)
-    const rows = await dynamicSummaryMulti(token, uuids)
+    const [rows, metadataRows] = await Promise.all([
+      dynamicSummaryMulti(token, uuids),
+      readNodeMetadata(token, uuids),
+    ])
     const rowUuids = new Set(rows.map(row => row.uuid))
     const checkableNodes = nodes.filter(node => rowUuids.has(node.uuid))
     const skippedNoSummary = nodes
       .filter(node => !rowUuids.has(node.uuid))
       .map(node => ({ uuid: node.uuid, name: node.name ?? '' }))
-    const checks = buildAllChecks(checkableNodes, rows, config, now)
+    const checks = buildAllChecks(checkableNodes, rows, metadataRows, config, now)
     const oldStates = await readStates(token, stateNamespace, checks.map(check => check.key))
     const updates = evaluateChecks(checks, oldStates, config, now)
     const staleStateUpdates = clearSkippedNodeStates(skippedNoSummary, config, now)
@@ -106,6 +116,21 @@ async function dynamicSummaryMulti(token: string, uuids: string[]): Promise<Dyna
   return (response.result as DynamicSummary[] | undefined) ?? []
 }
 
+async function readNodeMetadata(token: string, uuids: string[]): Promise<NodeMetadata[]> {
+  if (!uuids.length) return []
+  const response = await nodeget('kv_get_multi_value', {
+    token,
+    namespace_key: uuids.map(uuid => ({ namespace: uuid, key: 'metadata_expire_time' })),
+  })
+  const rows = (response.result as Array<{ namespace?: string; key?: string; value?: unknown }> | undefined) ?? []
+  return rows
+    .filter(row => row.key === 'metadata_expire_time' && typeof row.namespace === 'string')
+    .map(row => ({
+      uuid: row.namespace as string,
+      expire_time: typeof row.value === 'string' ? row.value : '',
+    }))
+}
+
 async function readStates(
   token: string,
   namespace: string,
@@ -168,7 +193,9 @@ function clearSkippedNodeStates(
 }
 
 function enabledRuleTypes(config: AlertConfig): AlertType[] {
-  return (['offline', 'cpu', 'memory', 'disk'] as const).filter(type => config.rules[type].enabled)
+  return (['offline', 'cpu', 'memory', 'disk', 'expire'] as const).filter(
+    type => config.rules[type].enabled,
+  )
 }
 
 function isKvMissing(error: unknown): boolean {

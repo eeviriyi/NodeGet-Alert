@@ -337,6 +337,7 @@
           cpu: { enabled: true, threshold_pct: 90, duration_ms: 300000 },
           memory: { enabled: true, threshold_pct: 90, duration_ms: 300000 },
           disk: { enabled: true, threshold_pct: 90, duration_ms: 300000 },
+          expire: { enabled: true, warn_days: 7 },
         },
         channels: [
           { type: "telegram", enabled: false, bot_token: "", chat_id: "" },
@@ -376,6 +377,7 @@
         { key: "cpu", label: "CPU", kind: "percent" },
         { key: "memory", label: "内存", kind: "percent" },
         { key: "disk", label: "磁盘", kind: "percent" },
+        { key: "expire", label: "到期", kind: "days" },
       ];
 
       const CHANNEL_DEFINITIONS = [
@@ -568,6 +570,14 @@
                 numberOr(legacyThresholds.disk_pct, DEFAULT_CONFIG.rules.disk.threshold_pct),
               ),
             },
+            expire: {
+              ...DEFAULT_CONFIG.rules.expire,
+              ...(rules.expire || {}),
+              warn_days: numberOr(
+                rules.expire && rules.expire.warn_days,
+                DEFAULT_CONFIG.rules.expire.warn_days,
+              ),
+            },
           },
           channels: normalizeChannels(cfg),
           nodes: Array.isArray(cfg.nodes) ? cfg.nodes.filter(item => item && item.uuid) : [],
@@ -735,11 +745,16 @@
           row.append(enabledLabel);
 
           const thresholdLabel = document.createElement("label");
-          thresholdLabel.textContent = rule.kind === "offline" ? "阈值（秒）" : "阈值（%）";
+          thresholdLabel.textContent =
+            rule.kind === "offline"
+              ? "阈值（秒）"
+              : rule.kind === "days"
+                ? "提前提醒（天）"
+                : "阈值（%）";
           const threshold = document.createElement("input");
           threshold.type = "number";
-          threshold.min = rule.kind === "offline" ? "10" : "1";
-          threshold.max = rule.kind === "offline" ? "" : "100";
+          threshold.min = rule.kind === "offline" ? "10" : "0";
+          threshold.max = rule.kind === "percent" ? "100" : "";
           threshold.step = rule.kind === "offline" ? "10" : "1";
           threshold.id = ruleInputId(scope, rule.key, "threshold");
           const defaultRule = DEFAULT_CONFIG.rules[rule.key];
@@ -747,7 +762,9 @@
           threshold.value =
             rule.kind === "offline"
               ? Math.round((value.threshold_ms ?? defaultRule.threshold_ms) / 1000)
-              : value.threshold_pct ?? defaultRule.threshold_pct;
+              : rule.kind === "days"
+                ? value.warn_days ?? defaultRule.warn_days
+                : value.threshold_pct ?? defaultRule.threshold_pct;
           thresholdLabel.append(threshold);
           row.append(thresholdLabel);
 
@@ -757,10 +774,10 @@
           duration.type = "number";
           duration.min = "0";
           duration.step = "1";
-          duration.disabled = rule.kind === "offline";
+          duration.disabled = rule.kind !== "percent";
           duration.id = ruleInputId(scope, rule.key, "duration");
           duration.value =
-            rule.kind === "offline"
+            rule.kind !== "percent"
               ? 0
               : Math.round((value.duration_ms ?? defaultRule.duration_ms) / 60000);
           durationLabel.append(duration);
@@ -788,6 +805,14 @@
           cpu: readPercentRule(scope, "cpu", "CPU"),
           memory: readPercentRule(scope, "memory", "内存"),
           disk: readPercentRule(scope, "disk", "磁盘"),
+          expire: {
+            enabled: readRuleEnabled(scope, "expire"),
+            warn_days: readNumber(
+              document.querySelector(`#${cssEscape(ruleInputId(scope, "expire", "threshold"))}`),
+              "到期提前提醒天数",
+              0,
+            ),
+          },
         };
       }
 
@@ -976,6 +1001,7 @@
           cpu: { ...base.cpu, ...((overrides && overrides.cpu) || {}) },
           memory: { ...base.memory, ...((overrides && overrides.memory) || {}) },
           disk: { ...base.disk, ...((overrides && overrides.disk) || {}) },
+          expire: { ...base.expire, ...((overrides && overrides.expire) || {}) },
         };
       }
 

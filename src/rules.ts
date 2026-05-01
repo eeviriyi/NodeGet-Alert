@@ -1,4 +1,11 @@
-import type { AlertConfig, AlertRules, AlertType, DynamicSummary, MonitoredNode } from './types'
+import type {
+  AlertConfig,
+  AlertRules,
+  AlertType,
+  DynamicSummary,
+  MonitoredNode,
+  NodeMetadata,
+} from './types'
 
 export const SUMMARY_FIELDS = [
   'cpu_usage',
@@ -23,11 +30,21 @@ export interface AlertCheck {
 export function buildAllChecks(
   nodes: MonitoredNode[],
   rows: DynamicSummary[],
+  metadataRows: NodeMetadata[],
   config: AlertConfig,
   now: number,
 ): AlertCheck[] {
   const byUuid = new Map(rows.map(row => [row.uuid, row]))
-  return nodes.flatMap(node => buildChecks(node, byUuid.get(node.uuid) ?? { uuid: node.uuid }, config, now))
+  const metadataByUuid = new Map(metadataRows.map(row => [row.uuid, row]))
+  return nodes.flatMap(node =>
+    buildChecks(
+      node,
+      byUuid.get(node.uuid) ?? { uuid: node.uuid },
+      metadataByUuid.get(node.uuid),
+      config,
+      now,
+    ),
+  )
 }
 
 export function stateKey(uuid: string, type: AlertType): string {
@@ -37,6 +54,7 @@ export function stateKey(uuid: string, type: AlertType): string {
 function buildChecks(
   node: MonitoredNode,
   row: DynamicSummary,
+  metadata: NodeMetadata | undefined,
   config: AlertConfig,
   now: number,
 ): AlertCheck[] {
@@ -109,6 +127,25 @@ function buildChecks(
     })
   }
 
+  const expireAt = parseLocalDate(metadata?.expire_time)
+  if (rules.expire.enabled && expireAt) {
+    const remainingDays = Math.round((expireAt.getTime() - startOfLocalDay(now)) / 86400000)
+    checks.push({
+      key: stateKey(uuid, 'expire'),
+      uuid,
+      name,
+      type: 'expire',
+      firing: remainingDays <= rules.expire.warn_days,
+      durationMs: 0,
+      value: remainingDays,
+      threshold: rules.expire.warn_days,
+      message:
+        remainingDays < 0
+          ? `已过期 ${Math.abs(remainingDays)} 天，到期日 ${metadata?.expire_time}`
+          : `剩余 ${remainingDays} 天，到期日 ${metadata?.expire_time}`,
+    })
+  }
+
   return checks
 }
 
@@ -118,10 +155,36 @@ function mergeRules(rules: AlertRules, overrides: MonitoredNode['rules'] | undef
     cpu: { ...rules.cpu, ...(overrides?.cpu ?? {}) },
     memory: { ...rules.memory, ...(overrides?.memory ?? {}) },
     disk: { ...rules.disk, ...(overrides?.disk ?? {}) },
+    expire: { ...rules.expire, ...(overrides?.expire ?? {}) },
   }
 }
 
 function percent(used?: number, total?: number): number | undefined {
   if (used == null || total == null || total <= 0) return undefined
   return (used / total) * 100
+}
+
+function parseLocalDate(value: string | undefined): Date | undefined {
+  if (!value) return undefined
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return undefined
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const date = new Date(year, month - 1, day)
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return undefined
+  }
+  date.setHours(0, 0, 0, 0)
+  return date
+}
+
+function startOfLocalDay(timestamp: number): number {
+  const date = new Date(timestamp)
+  date.setHours(0, 0, 0, 0)
+  return date.getTime()
 }

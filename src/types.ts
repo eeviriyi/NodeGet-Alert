@@ -22,11 +22,16 @@ export interface PercentRule extends RuleBase {
   duration_ms: number
 }
 
+export interface ExpireRule extends RuleBase {
+  warn_days: number
+}
+
 export interface AlertRules {
   offline: OfflineRule
   cpu: PercentRule
   memory: PercentRule
   disk: PercentRule
+  expire: ExpireRule
 }
 
 export interface TelegramChannelConfig {
@@ -115,13 +120,14 @@ export interface AlertMessage {
   severity: 'info' | 'warning' | 'critical' | 'resolved'
 }
 
-export type AlertType = 'offline' | 'cpu' | 'memory' | 'disk'
+export type AlertType = 'offline' | 'cpu' | 'memory' | 'disk' | 'expire'
 
 export type PartialAlertRules = {
   offline?: Partial<OfflineRule>
   cpu?: Partial<PercentRule>
   memory?: Partial<PercentRule>
   disk?: Partial<PercentRule>
+  expire?: Partial<ExpireRule>
 }
 
 export interface DynamicSummary {
@@ -148,4 +154,9 @@ export interface StateKvRow {
   namespace: string
   key: string
   value: AlertState | null
+}
+
+export interface NodeMetadata {
+  uuid: string
+  expire_time?: string
 }

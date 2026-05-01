@@ -28,6 +28,10 @@ export const DEFAULT_CONFIG: AlertConfig = {
       threshold_pct: 90,
       duration_ms: 300000,
     },
+    expire: {
+      enabled: true,
+      warn_days: 7,
+    },
   },
   channels: [
     {

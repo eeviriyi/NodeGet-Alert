@@ -67,6 +67,7 @@ function validateRules(rules: AlertRules): void {
   validatePercentRule(rules.cpu, 'cpu')
   validatePercentRule(rules.memory, 'memory')
   validatePercentRule(rules.disk, 'disk')
+  readNonNegativeNumber(rules.expire.warn_days, 'rules.expire.warn_days')
 }
 
 function validatePercentRule(rule: AlertRules['cpu'], name: 'cpu' | 'memory' | 'disk'): void {
@@ -99,6 +100,9 @@ function validateNodes(nodes: MonitoredNode[]): void {
       if (rule.duration_ms != null) {
         readNonNegativeNumber(rule.duration_ms, `node.rules.${name}.duration_ms`)
       }
+    }
+    if (node.rules.expire?.warn_days != null) {
+      readNonNegativeNumber(node.rules.expire.warn_days, 'node.rules.expire.warn_days')
     }
   }
 }
