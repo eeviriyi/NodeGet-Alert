@@ -66,20 +66,42 @@ dist/            构建产物
 
 版本号只需要改 `package.json`。构建脚本会把 `package.json` 的版本写入扩展包里的 `app.json`，并生成带版本号的 zip。
 
+## 版本规则
+
+版本号遵循 SemVer：
+
+- 修复问题：递增 patch，例如 `0.3.2` -> `0.3.3`
+- 增加功能：递增 minor，例如 `0.3.3` -> `0.4.0`
+- 破坏性改动：递增 major，例如 `0.4.0` -> `1.0.0`
+
+测试包使用下一个正式版本的预发布号：
+
+```text
+0.3.3-dev.1
+0.3.3-dev.2
+0.3.3-dev.3
+```
+
+例如当前正式版是 `0.3.2`，下一版只包含修复时，dev 分支从 `0.3.3-dev.1` 开始。每次需要给别人测试新的包，就递增最后的数字。
+
+测试通过后发布正式版时，把版本号从 `0.3.3-dev.N` 改成 `0.3.3`，再推送 `v0.3.3` tag。
+
+不要把 `dev` 版本打正式 tag。正式 tag 只能使用不带 `dev` 的版本号。
+
 发布示例：
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.3.3
+git push origin v0.3.3
 ```
 
-CI 会检查 tag 和 `package.json` 版本是否一致。例如 `package.json` 是 `0.1.0` 时，tag 必须是 `v0.1.0`。
+CI 会检查 tag 和 `package.json` 版本是否一致。例如 `package.json` 是 `0.3.3` 时，tag 必须是 `v0.3.3`。
 
 Release 会包含：
 
 ```text
 nodeget-alert.zip
-nodeget-alert-v0.1.0.zip
+nodeget-alert-v0.3.3.zip
 ```
 
 ## CLI 测试
