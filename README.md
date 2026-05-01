@@ -152,6 +152,10 @@ https://api.telegram.org/bot<BOT_TOKEN>/getUpdates
 
 只勾选需要监控的节点，再保存配置。
 
+需要反馈问题：
+
+打开 NodeGet Alert 页面，点击“导出调试信息”，把生成的内容附到 GitHub Issue。调试信息会脱敏，不包含 Bot Token、Webhook Secret 等通知渠道密钥。
+
 ## 开发
 
 开发、构建和发布说明见 [DEVELOPMENT.md](./DEVELOPMENT.md)。

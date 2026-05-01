@@ -115,7 +115,8 @@
         font-weight: 500;
       }
       input,
-      select {
+      select,
+      textarea {
         box-sizing: border-box;
         width: 100%;
         border: 1px solid var(--border);
@@ -126,9 +127,19 @@
         font: inherit;
       }
       input:focus,
-      select:focus {
+      select:focus,
+      textarea:focus {
         outline: 2px solid color-mix(in srgb, var(--primary) 22%, transparent);
         outline-offset: 1px;
+      }
+      textarea {
+        min-height: 220px;
+        resize: vertical;
+        font-family:
+          ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+          monospace;
+        font-size: 12px;
+        line-height: 1.5;
       }
       input[type="checkbox"] {
         width: 18px;
@@ -239,6 +250,24 @@
         flex-wrap: wrap;
         gap: 10px;
       }
+      .section-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .section-header h2 {
+        margin-bottom: 2px;
+      }
+      .debug-output {
+        display: none;
+        margin-top: 12px;
+      }
+      .debug-output.show {
+        display: grid;
+        gap: 10px;
+      }
       button {
         border: 1px solid var(--primary);
         border-radius: 6px;
@@ -317,6 +346,22 @@
           </div>
         </section>
 
+        <section>
+          <div class="section-header">
+            <div>
+              <h2>调试信息</h2>
+              <p>导出脱敏后的运行信息，反馈问题时可以直接附到 GitHub Issue。</p>
+            </div>
+            <button id="collectDebug" class="secondary" type="button">导出调试信息</button>
+          </div>
+          <div id="debugOutputWrap" class="debug-output">
+            <textarea id="debugOutput" readonly spellcheck="false"></textarea>
+            <div class="actions">
+              <button id="copyDebug" class="secondary" type="button">复制调试信息</button>
+            </div>
+          </div>
+        </section>
+
         <div class="actions">
           <button id="save" type="submit">保存配置</button>
           <button id="reload" class="secondary" type="button">重新加载</button>
@@ -330,6 +375,7 @@
       const CONFIG_NAMESPACE = "nodeget-alert";
       const CONFIG_KEY = "config";
       const STATE_NAMESPACE = "nodeget-alert-state";
+      const APP_VERSION = "__NODEGET_ALERT_VERSION__";
       const DEFAULT_CONFIG = {
         enabled: false,
         cooldown_ms: 1800000,
@@ -361,6 +407,8 @@
       const nodeListEl = document.querySelector("#nodeList");
       const nodeNoticeEl = document.querySelector("#nodeNotice");
       const globalRulesEl = document.querySelector("#globalRules");
+      const debugOutputWrapEl = document.querySelector("#debugOutputWrap");
+      const debugOutputEl = document.querySelector("#debugOutput");
       const TEST_TIMEOUT_MS = 15000;
       const SUMMARY_FIELDS = [
         "cpu_usage",
@@ -371,6 +419,7 @@
       ];
       let availableNodes = [];
       let nodesWithSummary = new Set();
+      let latestSummaryRows = [];
       let summaryLoadError = "";
       let currentConfig = DEFAULT_CONFIG;
 
@@ -1017,6 +1066,7 @@
         if (!uuids.length) {
           availableNodes = [];
           nodesWithSummary = new Set();
+          latestSummaryRows = [];
           summaryLoadError = "";
           renderNodes();
           return;
@@ -1052,6 +1102,7 @@
             .filter(row => row && typeof row.uuid === "string")
             .map(row => row.uuid),
         );
+        latestSummaryRows = Array.isArray(summaryRows) ? summaryRows.filter(row => row && typeof row.uuid === "string") : [];
         availableNodes = uuids.map(uuid => ({ uuid, name: names.get(uuid) || "" }));
         renderNodes();
       }
@@ -1099,7 +1150,10 @@
         event.preventDefault();
         show("正在保存...");
         try {
-          await saveConfig(readForm());
+          const config = readForm();
+          await saveConfig(config);
+          currentConfig = config;
+          renderNodeNotice(config);
           show("已保存。", "ok");
         } catch (error) {
           show(
@@ -1111,6 +1165,8 @@
       });
 
       document.querySelector("#reload").addEventListener("click", loadConfig);
+      document.querySelector("#collectDebug").addEventListener("click", collectDebugInfo);
+      document.querySelector("#copyDebug").addEventListener("click", copyDebugInfo);
       document.querySelector("#test").addEventListener("click", async () => {
         show("正在发送测试消息...");
         try {
@@ -1213,6 +1269,198 @@
             throw new Error(`不支持的通知渠道：${channel.type}`);
         }
         if (!response.ok) throw new Error(await response.text());
+      }
+
+      async function collectDebugInfo() {
+        show("正在生成调试信息...");
+        try {
+          const selectedNodes = (currentConfig.nodes || []).filter(node => node.enabled);
+          const stateKeys = selectedNodes.flatMap(node =>
+            RULES.map(rule => `${node.uuid}:${rule.key}`),
+          );
+          const [statesResult, workerResultsResult] = await Promise.allSettled([
+            readDebugStates(stateKeys),
+            readRecentWorkerResults(),
+          ]);
+          const report = {
+            app: {
+              name: "nodeget-alert",
+              version: APP_VERSION,
+              page_url: `<redacted-origin>${location.pathname}`,
+              user_agent: navigator.userAgent,
+              generated_at: new Date().toISOString(),
+              timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "",
+            },
+            config: summarizeConfig(currentConfig),
+            nodes: summarizeNodes(selectedNodes),
+            dynamic_summary: summarizeDynamicSummary(selectedNodes),
+            state: settledValue(statesResult),
+            worker_results: settledValue(workerResultsResult),
+          };
+          debugOutputEl.value = JSON.stringify(report, null, 2);
+          debugOutputWrapEl.classList.add("show");
+          show("调试信息已生成。", "ok");
+        } catch (error) {
+          show(error.message || String(error), "error");
+        }
+      }
+
+      async function readDebugStates(keys) {
+        if (!keys.length) return { count: 0, missing_count: 0, rows: [], missing_keys: [] };
+        const rows = await rpc("kv_get_multi_value", {
+          token,
+          namespace_key: keys.map(key => ({ namespace: STATE_NAMESPACE, key })),
+        });
+        const values = Array.isArray(rows) ? rows : [];
+        const existing = values.filter(row => row && row.value);
+        const existingKeys = new Set(existing.map(row => row.key));
+        return {
+          count: existing.length,
+          missing_count: keys.filter(key => !existingKeys.has(key)).length,
+          rows: existing.map(row => ({
+            key: row.key,
+            status: row.value.status,
+            first_seen_at: row.value.first_seen_at,
+            first_seen_at_text: timeText(row.value.first_seen_at),
+            last_seen_at: row.value.last_seen_at,
+            last_seen_at_text: timeText(row.value.last_seen_at),
+            last_sent_at: row.value.last_sent_at,
+            last_sent_at_text: timeText(row.value.last_sent_at),
+            last_value: row.value.last_value,
+            message: row.value.message,
+          })),
+          missing_keys: keys.filter(key => !existingKeys.has(key)),
+        };
+      }
+
+      async function readRecentWorkerResults() {
+        const rows = await rpc("js-result_query", {
+          token,
+          query: {
+            condition: [{ limit: 5 }],
+          },
+        });
+        const extensionRows = (Array.isArray(rows) ? rows : []).filter(row =>
+          typeof row.js_worker_name === "string" &&
+          row.js_worker_name.startsWith("[extension-worker]:"),
+        );
+        return {
+          count: extensionRows.length,
+          rows: extensionRows.map(row => ({
+            id: row.id,
+            js_worker_name: row.js_worker_name,
+            run_type: row.run_type,
+            start_time: row.start_time,
+            start_time_text: timeText(row.start_time),
+            finish_time: row.finish_time,
+            finish_time_text: timeText(row.finish_time),
+            result: row.result,
+            error_message: row.error_message,
+          })),
+        };
+      }
+
+      function summarizeConfig(config) {
+        return {
+          enabled: Boolean(config.enabled),
+          cooldown_ms: config.cooldown_ms,
+          rules: config.rules,
+          enabled_channels: (config.channels || [])
+            .filter(channel => channel.enabled)
+            .map(channel => channel.type),
+          channel_count: (config.channels || []).length,
+          enabled_node_count: (config.nodes || []).filter(node => node.enabled).length,
+          custom_rule_node_count: (config.nodes || []).filter(node => node.enabled && node.rules).length,
+        };
+      }
+
+      function summarizeNodes(selectedNodes) {
+        const selected = new Set(selectedNodes.map(node => node.uuid));
+        const missingSummary = selectedNodes.filter(node => !nodesWithSummary.has(node.uuid));
+        return {
+          available_count: availableNodes.length,
+          selected_count: selectedNodes.length,
+          with_dynamic_summary_count: selectedNodes.filter(node => nodesWithSummary.has(node.uuid)).length,
+          missing_dynamic_summary_count: missingSummary.length,
+          summary_load_error: summaryLoadError,
+          selected: selectedNodes.map(node => ({
+            uuid: node.uuid,
+            name: node.name || "",
+            has_dynamic_summary: nodesWithSummary.has(node.uuid),
+            custom_rules: Boolean(node.rules),
+          })),
+          available_not_selected_count: availableNodes.filter(node => !selected.has(node.uuid)).length,
+        };
+      }
+
+      function summarizeDynamicSummary(selectedNodes) {
+        const selected = new Set(selectedNodes.map(node => node.uuid));
+        const rows = latestSummaryRows.filter(row => selected.has(row.uuid));
+        const timestamps = rows
+          .map(row => row.timestamp)
+          .filter(value => typeof value === "number" && Number.isFinite(value));
+        return {
+          loaded_count: latestSummaryRows.length,
+          selected_count: rows.length,
+          latest_timestamp: timestamps.length ? Math.max(...timestamps) : null,
+          latest_timestamp_text: timestamps.length ? timeText(Math.max(...timestamps)) : null,
+          rows: rows.map(row => ({
+            uuid: row.uuid,
+            timestamp: row.timestamp,
+            timestamp_text: timeText(row.timestamp),
+            age_seconds:
+              typeof row.timestamp === "number"
+                ? Math.max(0, Math.round((Date.now() - row.timestamp) / 1000))
+                : null,
+            cpu_usage: roundNumber(row.cpu_usage),
+            memory_pct: percent(row.used_memory, row.total_memory),
+            disk_pct: percent(
+              typeof row.total_space === "number" && typeof row.available_space === "number"
+                ? row.total_space - row.available_space
+                : null,
+              row.total_space,
+            ),
+          })),
+        };
+      }
+
+      function settledValue(result) {
+        if (result.status === "fulfilled") return result.value;
+        return {
+          error: result.reason && result.reason.message ? result.reason.message : String(result.reason),
+        };
+      }
+
+      function percent(used, total) {
+        if (typeof used !== "number" || typeof total !== "number" || total <= 0) return null;
+        return roundNumber((used / total) * 100);
+      }
+
+      function roundNumber(value) {
+        return typeof value === "number" && Number.isFinite(value)
+          ? Math.round(value * 100) / 100
+          : null;
+      }
+
+      function timeText(value) {
+        return typeof value === "number" && Number.isFinite(value) && value > 0
+          ? new Date(value).toISOString()
+          : null;
+      }
+
+      async function copyDebugInfo() {
+        if (!debugOutputEl.value) {
+          show("请先导出调试信息。", "error");
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(debugOutputEl.value);
+          show("调试信息已复制。", "ok");
+        } catch {
+          debugOutputEl.focus();
+          debugOutputEl.select();
+          show("浏览器不允许自动复制，请手动复制文本框内容。", "error");
+        }
       }
 
       function sendJson(url, body, extraHeaders = {}) {

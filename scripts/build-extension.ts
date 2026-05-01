@@ -29,6 +29,9 @@ await cp(join(root, 'extension/readme.md'), join(extensionDir, 'readme.md'))
 await cp(join(root, 'extension/resources'), join(extensionDir, 'resources'), {
   recursive: true,
 })
+const indexHtmlPath = join(extensionDir, 'resources/index.html')
+const indexHtml = await readFile(indexHtmlPath, 'utf8')
+await writeFile(indexHtmlPath, indexHtml.replaceAll('__NODEGET_ALERT_VERSION__', packageJson.version))
 await writeFile(join(extensionDir, 'worker.js'), await workerBuild.outputs[0].text())
 
 const appJsonPath = join(extensionDir, 'app.json')

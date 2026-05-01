@@ -1,6 +1,6 @@
 {
   "name": "nodeget-alert",
-  "version": "0.3.3-dev.1",
+  "version": "0.3.3-dev.2",
   "private": true,
   "description": "Lightweight alerting worker for NodeGet.",
   "type": "module",

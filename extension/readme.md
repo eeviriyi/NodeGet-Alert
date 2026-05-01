@@ -28,3 +28,5 @@ nodeget-alert/config
 ```text
 nodeget-alert-state/{uuid}:{alert_type}
 ```
+
+反馈问题时，可以在扩展页面点击“导出调试信息”，把生成的脱敏 JSON 附到 Issue。
