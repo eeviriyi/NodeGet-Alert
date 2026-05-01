@@ -6,6 +6,7 @@ export interface StateUpdate {
   key: string
   value: AlertState
   message?: AlertMessage
+  markSentAt?: number
 }
 
 export function evaluateChecks(
@@ -44,11 +45,12 @@ export function evaluateChecks(
       updates.push({
         key: check.key,
         message: shouldSend ? firingMessage(check, wasFiring) : undefined,
+        markSentAt: shouldSend ? now : undefined,
         value: {
           status: 'firing',
           first_seen_at: firstSeenAt,
           last_seen_at: now,
-          last_sent_at: shouldSend ? now : old?.last_sent_at ?? 0,
+          last_sent_at: old?.last_sent_at ?? 0,
           last_value: check.value,
           message: check.message,
         },

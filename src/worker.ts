@@ -2,7 +2,7 @@ import { sendAlert } from './channels'
 import { normalizeConfig } from './config-normalize'
 import { CONFIG_KEY, CONFIG_NAMESPACE, DEFAULT_CONFIG, STATE_NAMESPACE } from './defaults'
 import { buildAllChecks, SUMMARY_FIELDS } from './rules'
-import { evaluateChecks, isAlertState } from './state'
+import { evaluateChecks, isAlertState, type StateUpdate } from './state'
 import type {
   AlertConfig,
   AlertState,
@@ -42,8 +42,11 @@ export default {
 
     const now = Date.now()
     const uuids = nodes.map(node => node.uuid)
+    const activeUuids = await listAgentUuids(token)
+    const activeUuidSet = new Set(activeUuids)
+    const dynamicUuids = uuids.filter(uuid => activeUuidSet.has(uuid))
     const [rows, metadataRows] = await Promise.all([
-      dynamicSummaryMulti(token, uuids),
+      dynamicSummaryMulti(token, dynamicUuids),
       readNodeMetadata(token, uuids),
     ])
     const rowUuids = new Set(rows.map(row => row.uuid))
@@ -61,7 +64,10 @@ export default {
     for (const update of updates) {
       if (update.message) {
         const results = await sendAlert(config.channels, update.message)
-        if (results.some(result => result.ok)) sent += 1
+        if (results.some(result => result.ok)) {
+          markUpdateSent(update)
+          sent += 1
+        }
         channelErrors.push(
           ...results
             .filter(result => !result.ok)
@@ -75,6 +81,7 @@ export default {
       ok: channelErrors.length === 0,
       checked: nodes.length,
       monitored: checkableNodes.length,
+      dynamic_candidates: dynamicUuids.length,
       skipped_no_summary: skippedNoSummary,
       alerts: sent,
       states: updates.length + staleStateUpdates.length,
@@ -89,6 +96,13 @@ export default {
       message: 'NodeGet-Alert worker is installed.',
     }
   },
+}
+
+async function listAgentUuids(token: string): Promise<string[]> {
+  const response = await nodeget('nodeget-server_list_all_agent_uuid', { token })
+  assertNodegetOk(response, 'nodeget-server_list_all_agent_uuid')
+  const result = response.result as { uuids?: unknown } | undefined
+  return Array.isArray(result?.uuids) ? result.uuids.filter(isString) : []
 }
 
 async function loadRuntimeConfig(
@@ -215,4 +229,13 @@ function assertNodegetOk(response: NodeGetResponse, action: string): void {
   if (!response?.error) return
   const message = response.error.message ?? JSON.stringify(response.error)
   throw new Error(`${action} failed: ${message}`)
+}
+
+function markUpdateSent(update: StateUpdate): void {
+  if (update.markSentAt == null) return
+  update.value.last_sent_at = update.markSentAt
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === 'string'
 }

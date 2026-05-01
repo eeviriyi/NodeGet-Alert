@@ -40,7 +40,7 @@ async function fetchWithOptionalTimeout(
   body: string,
 ): Promise<Response> {
   if (typeof AbortController !== 'function') {
-    return fetch(url, { method: 'POST', headers, body })
+    return softTimeout(fetch(url, { method: 'POST', headers, body }))
   }
 
   const controller = new AbortController()
@@ -51,4 +51,23 @@ async function fetchWithOptionalTimeout(
     body,
     signal: controller.signal,
   }).finally(() => clearTimeout(timeout))
+}
+
+function softTimeout<T>(promise: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(
+      () => reject(new Error(`request timeout after ${SEND_TIMEOUT_MS}ms`)),
+      SEND_TIMEOUT_MS,
+    )
+    promise.then(
+      value => {
+        clearTimeout(timeout)
+        resolve(value)
+      },
+      error => {
+        clearTimeout(timeout)
+        reject(error)
+      },
+    )
+  })
 }

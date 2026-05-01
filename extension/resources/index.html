@@ -371,6 +371,7 @@
       ];
       let availableNodes = [];
       let nodesWithSummary = new Set();
+      let summaryLoadError = "";
       let currentConfig = DEFAULT_CONFIG;
 
       const RULES = [
@@ -978,9 +979,13 @@
         nodeNoticeEl.className = "notice show";
         nodeNoticeEl.textContent = "";
         const title = document.createElement("strong");
-        title.textContent = `${missing.length} 个已保存节点没有监控数据`;
+        title.textContent = summaryLoadError
+          ? "动态监控数据加载失败"
+          : `${missing.length} 个已保存节点没有动态监控数据`;
         const desc = document.createElement("div");
-        desc.textContent = "这些节点会被跳过，不会触发告警。建议取消勾选后保存配置。";
+        desc.textContent = summaryLoadError
+          ? summaryLoadError
+          : "这些节点只会执行到期提醒，不会执行离线、CPU、内存和磁盘告警。";
         const list = document.createElement("div");
         list.className = "notice-list";
         for (const node of missing.slice(0, 6)) {
@@ -1012,20 +1017,30 @@
         if (!uuids.length) {
           availableNodes = [];
           nodesWithSummary = new Set();
+          summaryLoadError = "";
           renderNodes();
           return;
         }
-        const [metadataRows, summaryRows] = await Promise.all([
-          rpc("kv_get_multi_value", {
+        let metadataRows = [];
+        try {
+          metadataRows = await rpc("kv_get_multi_value", {
             token,
             namespace_key: uuids.map(uuid => ({ namespace: uuid, key: "metadata_name" })),
-          }).catch(() => []),
-          rpc("agent_dynamic_summary_multi_last_query", {
+          });
+        } catch {
+          metadataRows = [];
+        }
+        let summaryRows = [];
+        summaryLoadError = "";
+        try {
+          summaryRows = await rpc("agent_dynamic_summary_multi_last_query", {
             token,
             uuids,
             fields: SUMMARY_FIELDS,
-          }).catch(() => []),
-        ]);
+          });
+        } catch (error) {
+          summaryLoadError = error.message || String(error);
+        }
         const names = new Map();
         for (const row of Array.isArray(metadataRows) ? metadataRows : []) {
           if (row && row.key === "metadata_name" && typeof row.value === "string") {

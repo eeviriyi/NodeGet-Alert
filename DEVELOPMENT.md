@@ -48,10 +48,21 @@ dist/            构建产物
 
 `.github/workflows/package.yml` 会自动构建扩展包。
 
+- push 到 `dev`：构建并上传测试 artifact，供测试用户下载
 - push 到 `main`：构建并上传 artifact
 - pull request：构建检查
 - 手动运行：构建并上传 artifact
 - 推送 `v*` tag：构建并发布 GitHub Release
+
+推荐工作流：
+
+1. 日常开发提交到 `dev`。
+2. push `dev` 后，从 GitHub Actions 的 `Package` 运行里下载 `nodeget-alert` artifact。
+3. 在测试环境上传扩展包并观察 Worker 运行结果。
+4. 测试通过后再合并到 `main`。
+5. 需要正式发布时，更新 `package.json` 版本并推送 `v*` tag。
+
+`dev` 分支不会自动创建 GitHub Release。只有 `v*` tag 会发布正式 Release。
 
 版本号只需要改 `package.json`。构建脚本会把 `package.json` 的版本写入扩展包里的 `app.json`，并生成带版本号的 zip。
 
