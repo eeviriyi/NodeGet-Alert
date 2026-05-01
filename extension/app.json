@@ -83,6 +83,24 @@
           "js_worker": "[extension-worker]:*"
         }
       ]
+    },
+    {
+      "permissions": [
+        {
+          "js_worker": "read"
+        },
+        {
+          "crontab": "read"
+        }
+      ],
+      "scopes": [
+        {
+          "js_worker": "[extension-worker]:*"
+        },
+        {
+          "global": null
+        }
+      ]
     }
   ]
 }

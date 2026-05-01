@@ -268,6 +268,50 @@
         display: grid;
         gap: 10px;
       }
+      .health-list {
+        display: grid;
+        gap: 10px;
+      }
+      .health-item {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 10px 12px;
+        background: color-mix(in srgb, var(--muted) 30%, transparent);
+      }
+      .health-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        font-weight: 600;
+      }
+      .health-badge {
+        border-radius: 999px;
+        padding: 2px 8px;
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--primary-foreground);
+        background: var(--primary);
+      }
+      .health-badge.ok {
+        background: var(--success);
+        color: white;
+      }
+      .health-badge.warn {
+        background: hsl(38 92% 50%);
+        color: hsl(24 9.8% 10%);
+      }
+      .health-badge.error {
+        background: var(--destructive);
+        color: white;
+      }
+      .health-detail {
+        margin-top: 4px;
+        color: var(--muted-foreground);
+        font-size: 13px;
+        line-height: 1.5;
+        word-break: break-word;
+      }
       button {
         border: 1px solid var(--primary);
         border-radius: 6px;
@@ -349,6 +393,19 @@
         <section>
           <div class="section-header">
             <div>
+              <h2>健康自检</h2>
+              <p>检查配置、状态、Worker 定时运行和通知渠道是否正常。</p>
+            </div>
+            <button id="runHealthCheck" class="secondary" type="button">开始自检</button>
+          </div>
+          <div id="healthList" class="health-list">
+            <div class="muted">点击“开始自检”查看当前运行状态。</div>
+          </div>
+        </section>
+
+        <section>
+          <div class="section-header">
+            <div>
               <h2>调试信息</h2>
               <p>导出脱敏后的运行信息，反馈问题时可以直接附到 GitHub Issue。</p>
             </div>
@@ -407,6 +464,7 @@
       const nodeListEl = document.querySelector("#nodeList");
       const nodeNoticeEl = document.querySelector("#nodeNotice");
       const globalRulesEl = document.querySelector("#globalRules");
+      const healthListEl = document.querySelector("#healthList");
       const debugOutputWrapEl = document.querySelector("#debugOutputWrap");
       const debugOutputEl = document.querySelector("#debugOutput");
       const TEST_TIMEOUT_MS = 15000;
@@ -1165,6 +1223,7 @@
       });
 
       document.querySelector("#reload").addEventListener("click", loadConfig);
+      document.querySelector("#runHealthCheck").addEventListener("click", runHealthCheck);
       document.querySelector("#collectDebug").addEventListener("click", collectDebugInfo);
       document.querySelector("#copyDebug").addEventListener("click", copyDebugInfo);
       document.querySelector("#test").addEventListener("click", async () => {
@@ -1271,6 +1330,176 @@
         if (!response.ok) throw new Error(await response.text());
       }
 
+      async function runHealthCheck() {
+        show("正在运行健康自检...");
+        healthListEl.innerHTML = '<div class="muted">正在检查...</div>';
+        try {
+          const config = readForm();
+          const selectedNodes = config.nodes.filter(node => node.enabled);
+          const enabledChannels = config.channels.filter(channel => channel.enabled);
+          const [configCheck, stateCheck, dynamicCheck, workerCheck, cronCheck, channelCheck] =
+            await Promise.all([
+              checkConfigKv(),
+              checkStateKv(selectedNodes),
+              checkDynamicSummary(selectedNodes),
+              checkWorkerResults(),
+              checkCron(),
+              checkChannels(enabledChannels),
+            ]);
+          renderHealthChecks([
+            configCheck,
+            stateCheck,
+            dynamicCheck,
+            workerCheck,
+            cronCheck,
+            channelCheck,
+          ]);
+          const hasError = [configCheck, stateCheck, dynamicCheck, workerCheck, cronCheck, channelCheck]
+            .some(item => item.status === "error");
+          show(hasError ? "健康自检完成，存在需要处理的问题。" : "健康自检完成。", hasError ? "error" : "ok");
+        } catch (error) {
+          healthListEl.innerHTML = "";
+          renderHealthChecks([{
+            name: "健康自检",
+            status: "error",
+            detail: error.message || String(error),
+          }]);
+          show(error.message || String(error), "error");
+        }
+      }
+
+      async function checkConfigKv() {
+        try {
+          const value = await rpc("kv_get_value", {
+            token,
+            namespace: CONFIG_NAMESPACE,
+            key: CONFIG_KEY,
+          });
+          return value && typeof value === "object"
+            ? health("配置 KV", "ok", "已读取 nodeget-alert/config。")
+            : health("配置 KV", "warn", "配置不存在或为空，保存配置后会自动写入。");
+        } catch (error) {
+          return health("配置 KV", "error", error.message || String(error));
+        }
+      }
+
+      async function checkStateKv(selectedNodes) {
+        try {
+          await rpc("kv_set_value", {
+            token,
+            namespace: STATE_NAMESPACE,
+            key: "__nodeget_alert_healthcheck__",
+            value: { checked_at: Date.now() },
+          });
+          const keys = selectedNodes.flatMap(node =>
+            RULES.map(rule => `${node.uuid}:${rule.key}`),
+          );
+          if (!keys.length) return health("状态 KV", "warn", "状态命名空间可写，但当前没有选中节点。");
+          const states = await readDebugStates(keys);
+          return states.count > 0
+            ? health("状态 KV", "ok", `状态命名空间可读写，已有 ${states.count} 条状态，缺失 ${states.missing_count} 条。`)
+            : health("状态 KV", "warn", `状态命名空间可读写，但暂未找到节点状态。缺失 ${states.missing_count} 条。`);
+        } catch (error) {
+          return health("状态 KV", "error", error.message || String(error));
+        }
+      }
+
+      async function checkDynamicSummary(selectedNodes) {
+        if (!selectedNodes.length) return health("动态监控数据", "warn", "当前没有选中节点。");
+        if (summaryLoadError) return health("动态监控数据", "error", summaryLoadError);
+        const missing = selectedNodes.filter(node => !nodesWithSummary.has(node.uuid));
+        if (missing.length) {
+          return health(
+            "动态监控数据",
+            "warn",
+            `${missing.length}/${selectedNodes.length} 个选中节点没有动态 summary，只会执行到期提醒。`,
+          );
+        }
+        const summary = summarizeDynamicSummary(selectedNodes);
+        return health(
+          "动态监控数据",
+          "ok",
+          `${summary.selected_count}/${selectedNodes.length} 个选中节点有动态 summary，最新数据 ${summary.latest_timestamp_text || "未知"}。`,
+        );
+      }
+
+      async function checkWorkerResults() {
+        try {
+          const results = await readRecentWorkerResults();
+          if (!results.count) return health("Worker 运行结果", "warn", "没有查询到最近 Worker 运行结果，可能刚安装或权限不足。");
+          const latest = results.rows[0];
+          if (latest.error_message) return health("Worker 运行结果", "error", latest.error_message);
+          const result = latest.result || {};
+          if (result.ok === false) {
+            return health("Worker 运行结果", "error", `最近一次运行失败：${JSON.stringify(result.channel_errors || result)}`);
+          }
+          return health(
+            "Worker 运行结果",
+            "ok",
+            `最近一次运行正常，时间 ${latest.finish_time_text || latest.start_time_text || "未知"}，检查 ${result.checked ?? "-"} 个节点，发送 ${result.alerts ?? 0} 条通知。`,
+          );
+        } catch (error) {
+          return health("Worker 运行结果", "warn", `无法读取 js_result：${error.message || String(error)}`);
+        }
+      }
+
+      async function checkCron() {
+        try {
+          const rows = await rpc("crontab_get", { token });
+          const crons = (Array.isArray(rows) ? rows : []).filter(row =>
+            JSON.stringify(row.cron_type || {}).includes("[extension-worker]:"),
+          );
+          if (!crons.length) return health("Cron 定时任务", "warn", "没有查询到扩展 Worker 的 Cron。可能权限不足，或扩展刚安装。");
+          const enabled = crons.filter(row => row.enable);
+          return enabled.length
+            ? health("Cron 定时任务", "ok", `已启用 ${enabled.length}/${crons.length} 个扩展 Cron，最近运行 ${timeText(Math.max(...enabled.map(row => row.last_run_time || 0))) || "未知"}。`)
+            : health("Cron 定时任务", "error", `找到 ${crons.length} 个扩展 Cron，但都未启用。`);
+        } catch (error) {
+          return health("Cron 定时任务", "warn", `无法读取 crontab：${error.message || String(error)}`);
+        }
+      }
+
+      async function checkChannels(enabledChannels) {
+        if (!enabledChannels.length) return health("通知渠道", "warn", "当前没有启用通知渠道。");
+        const results = await Promise.allSettled(enabledChannels.map(sendTestMessage));
+        const failed = results.filter(result => result.status === "rejected");
+        if (failed.length) {
+          return health(
+            "通知渠道",
+            "error",
+            `${failed.length}/${enabledChannels.length} 个渠道测试失败：${failed
+              .map(result => result.reason && result.reason.message ? result.reason.message : String(result.reason))
+              .join("; ")}`,
+          );
+        }
+        return health("通知渠道", "ok", `${enabledChannels.length} 个已启用渠道测试消息发送成功。`);
+      }
+
+      function health(name, status, detail) {
+        return { name, status, detail };
+      }
+
+      function renderHealthChecks(items) {
+        healthListEl.textContent = "";
+        for (const item of items) {
+          const row = document.createElement("div");
+          row.className = "health-item";
+          const title = document.createElement("div");
+          title.className = "health-title";
+          const name = document.createElement("span");
+          name.textContent = item.name;
+          const badge = document.createElement("span");
+          badge.className = `health-badge ${item.status}`;
+          badge.textContent = item.status === "ok" ? "正常" : item.status === "warn" ? "提示" : "异常";
+          title.append(name, badge);
+          const detail = document.createElement("div");
+          detail.className = "health-detail";
+          detail.textContent = item.detail;
+          row.append(title, detail);
+          healthListEl.append(row);
+        }
+      }
+
       async function collectDebugInfo() {
         show("正在生成调试信息...");
         try {
@@ -1337,7 +1566,7 @@
         const rows = await rpc("js-result_query", {
           token,
           query: {
-            condition: [{ limit: 5 }],
+            condition: [{ limit: 20 }],
           },
         });
         const extensionRows = (Array.isArray(rows) ? rows : []).filter(row =>
@@ -1346,7 +1575,7 @@
         );
         return {
           count: extensionRows.length,
-          rows: extensionRows.map(row => ({
+          rows: extensionRows.slice(0, 5).map(row => ({
             id: row.id,
             js_worker_name: row.js_worker_name,
             run_type: row.run_type,

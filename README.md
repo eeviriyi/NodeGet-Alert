@@ -156,6 +156,10 @@ https://api.telegram.org/bot<BOT_TOKEN>/getUpdates
 
 打开 NodeGet Alert 页面，点击“导出调试信息”，把生成的内容附到 GitHub Issue。调试信息会脱敏，不包含 Bot Token、Webhook Secret 等通知渠道密钥。
 
+需要确认安装是否正常：
+
+打开 NodeGet Alert 页面，点击“开始自检”。自检会检查配置、状态、动态监控数据、Worker 最近运行结果、Cron 可见性和通知渠道。通知渠道检查会向已启用渠道发送一条测试消息。
+
 ## 开发
 
 开发、构建和发布说明见 [DEVELOPMENT.md](./DEVELOPMENT.md)。
