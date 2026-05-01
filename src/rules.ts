@@ -37,13 +37,7 @@ export function buildAllChecks(
   const byUuid = new Map(rows.map(row => [row.uuid, row]))
   const metadataByUuid = new Map(metadataRows.map(row => [row.uuid, row]))
   return nodes.flatMap(node =>
-    buildChecks(
-      node,
-      byUuid.get(node.uuid) ?? { uuid: node.uuid },
-      metadataByUuid.get(node.uuid),
-      config,
-      now,
-    ),
+    buildChecks(node, byUuid.get(node.uuid), metadataByUuid.get(node.uuid), config, now),
   )
 }
 
@@ -53,7 +47,7 @@ export function stateKey(uuid: string, type: AlertType): string {
 
 function buildChecks(
   node: MonitoredNode,
-  row: DynamicSummary,
+  row: DynamicSummary | undefined,
   metadata: NodeMetadata | undefined,
   config: AlertConfig,
   now: number,
@@ -62,10 +56,10 @@ function buildChecks(
   const uuid = node.uuid
   const name = node.name?.trim() || uuid
   const rules = mergeRules(config.rules, node.rules)
-  const timestamp = row.timestamp ?? 0
+  const timestamp = row?.timestamp ?? 0
   const offlineSeconds = timestamp ? Math.round((now - timestamp) / 1000) : null
 
-  if (rules.offline.enabled) {
+  if (row && rules.offline.enabled) {
     checks.push({
       key: stateKey(uuid, 'offline'),
       uuid,
@@ -79,8 +73,8 @@ function buildChecks(
     })
   }
 
-  const cpu = typeof row.cpu_usage === 'number' ? row.cpu_usage : undefined
-  if (rules.cpu.enabled) {
+  const cpu = typeof row?.cpu_usage === 'number' ? row.cpu_usage : undefined
+  if (row && rules.cpu.enabled) {
     checks.push({
       key: stateKey(uuid, 'cpu'),
       uuid,
@@ -94,8 +88,8 @@ function buildChecks(
     })
   }
 
-  const memory = percent(row.used_memory, row.total_memory)
-  if (rules.memory.enabled) {
+  const memory = percent(row?.used_memory, row?.total_memory)
+  if (row && rules.memory.enabled) {
     checks.push({
       key: stateKey(uuid, 'memory'),
       uuid,
@@ -110,10 +104,10 @@ function buildChecks(
   }
 
   const disk =
-    row.total_space && row.available_space != null
+    row?.total_space && row.available_space != null
       ? ((row.total_space - row.available_space) / row.total_space) * 100
       : undefined
-  if (rules.disk.enabled) {
+  if (row && rules.disk.enabled) {
     checks.push({
       key: stateKey(uuid, 'disk'),
       uuid,

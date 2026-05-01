@@ -329,6 +329,7 @@
     <script>
       const CONFIG_NAMESPACE = "nodeget-alert";
       const CONFIG_KEY = "config";
+      const STATE_NAMESPACE = "nodeget-alert-state";
       const DEFAULT_CONFIG = {
         enabled: false,
         cooldown_ms: 1800000,
@@ -1070,6 +1071,12 @@
           namespace: CONFIG_NAMESPACE,
           key: CONFIG_KEY,
           value: config,
+        });
+        await rpc("kv_set_value", {
+          token,
+          namespace: STATE_NAMESPACE,
+          key: "__nodeget_alert_initialized__",
+          value: true,
         });
       }
 

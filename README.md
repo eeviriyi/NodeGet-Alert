@@ -13,7 +13,7 @@ nodeget-alert.zip
 也可以下载带版本号的包，例如：
 
 ```text
-nodeget-alert-v0.3.1.zip
+nodeget-alert-v0.3.2.zip
 ```
 
 如果还没有 Release，可以在 GitHub Actions 的最新 `Package` 运行里下载 `nodeget-alert` artifact。

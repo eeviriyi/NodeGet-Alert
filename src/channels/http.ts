@@ -28,15 +28,27 @@ async function send(
     if (value) headers[key] = value
   }
 
+  const res = await fetchWithOptionalTimeout(url, headers, body)
+  if (res.ok) return
+  const text = await res.text().catch(() => '')
+  throw new Error(`webhook failed: ${res.status} ${text}`)
+}
+
+async function fetchWithOptionalTimeout(
+  url: string,
+  headers: Record<string, string>,
+  body: string,
+): Promise<Response> {
+  if (typeof AbortController !== 'function') {
+    return fetch(url, { method: 'POST', headers, body })
+  }
+
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), SEND_TIMEOUT_MS)
-  const res = await fetch(url, {
+  return fetch(url, {
     method: 'POST',
     headers,
     body,
     signal: controller.signal,
   }).finally(() => clearTimeout(timeout))
-  if (res.ok) return
-  const text = await res.text().catch(() => '')
-  throw new Error(`webhook failed: ${res.status} ${text}`)
 }

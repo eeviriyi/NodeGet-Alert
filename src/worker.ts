@@ -14,6 +14,11 @@ import type {
 
 declare function nodeget(method: string, params: Record<string, unknown>): Promise<{ result?: unknown }>
 
+interface NodeGetResponse<T = unknown> {
+  result?: T
+  error?: { code?: number; message?: string }
+}
+
 export default {
   async onCron(
     _params: unknown,
@@ -46,7 +51,7 @@ export default {
     const skippedNoSummary = nodes
       .filter(node => !rowUuids.has(node.uuid))
       .map(node => ({ uuid: node.uuid, name: node.name ?? '' }))
-    const checks = buildAllChecks(checkableNodes, rows, metadataRows, config, now)
+    const checks = buildAllChecks(nodes, rows, metadataRows, config, now)
     const oldStates = await readStates(token, stateNamespace, checks.map(check => check.key))
     const updates = evaluateChecks(checks, oldStates, config, now)
     const staleStateUpdates = clearSkippedNodeStates(skippedNoSummary, config, now)
@@ -98,6 +103,7 @@ async function loadRuntimeConfig(
   const key = env.config_key ?? CONFIG_KEY
   try {
     const response = await nodeget('kv_get_value', { token, namespace, key })
+    assertNodegetOk(response, 'kv_get_value')
     if (response.result && typeof response.result === 'object') {
       return normalizeConfig(response.result)
     }
@@ -113,6 +119,7 @@ async function dynamicSummaryMulti(token: string, uuids: string[]): Promise<Dyna
     uuids,
     fields: SUMMARY_FIELDS,
   })
+  assertNodegetOk(response, 'agent_dynamic_summary_multi_last_query')
   return (response.result as DynamicSummary[] | undefined) ?? []
 }
 
@@ -122,6 +129,7 @@ async function readNodeMetadata(token: string, uuids: string[]): Promise<NodeMet
     token,
     namespace_key: uuids.map(uuid => ({ namespace: uuid, key: 'metadata_expire_time' })),
   })
+  assertNodegetOk(response, 'kv_get_multi_value metadata')
   const rows = (response.result as Array<{ namespace?: string; key?: string; value?: unknown }> | undefined) ?? []
   return rows
     .filter(row => row.key === 'metadata_expire_time' && typeof row.namespace === 'string')
@@ -141,6 +149,7 @@ async function readStates(
     token,
     namespace_key: keys.map(key => ({ namespace, key })),
   })
+  assertNodegetOk(response, 'kv_get_multi_value states')
   const rows = (response.result as StateKvRow[] | undefined) ?? []
   const out = new Map<string, AlertState>()
   for (const row of rows) {
@@ -154,12 +163,13 @@ async function writeState(
   namespace: string,
   state: { key: string; value: AlertState },
 ): Promise<void> {
-  await nodeget('kv_set_value', {
+  const response = await nodeget('kv_set_value', {
     token,
     namespace,
     key: state.key,
     value: state.value,
   })
+  assertNodegetOk(response, `kv_set_value ${namespace}/${state.key}`)
 }
 
 async function writeStates(
@@ -193,12 +203,16 @@ function clearSkippedNodeStates(
 }
 
 function enabledRuleTypes(config: AlertConfig): AlertType[] {
-  return (['offline', 'cpu', 'memory', 'disk', 'expire'] as const).filter(
-    type => config.rules[type].enabled,
-  )
+  return (['offline', 'cpu', 'memory', 'disk'] as const).filter(type => config.rules[type].enabled)
 }
 
 function isKvMissing(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   return /not found|notfound|namespace .* not found|key .* not found|不存在/i.test(message)
+}
+
+function assertNodegetOk(response: NodeGetResponse, action: string): void {
+  if (!response?.error) return
+  const message = response.error.message ?? JSON.stringify(response.error)
+  throw new Error(`${action} failed: ${message}`)
 }
