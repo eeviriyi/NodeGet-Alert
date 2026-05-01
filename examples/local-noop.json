@@ -1,0 +1,17 @@
+{
+  "enabled": true,
+  "offline_ms": 86400000,
+  "cooldown_ms": 1800000,
+  "thresholds": {
+    "cpu_pct": 100,
+    "memory_pct": 100,
+    "disk_pct": 100
+  },
+  "channel": {
+    "type": "telegram",
+    "enabled": false,
+    "bot_token": "",
+    "chat_id": ""
+  },
+  "nodes": []
+}

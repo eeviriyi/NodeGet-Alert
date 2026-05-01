@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NodeGet Alert</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family:
+          Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+          "Segoe UI", sans-serif;
+      }
+      body {
+        margin: 0;
+        background: Canvas;
+        color: CanvasText;
+      }
+      main {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 24px;
+      }
+      p {
+        margin: 0;
+        color: color-mix(in srgb, CanvasText 68%, transparent);
+      }
+      form {
+        display: grid;
+        gap: 20px;
+        margin-top: 24px;
+      }
+      section {
+        border: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
+        border-radius: 8px;
+        padding: 16px;
+      }
+      h2 {
+        margin: 0 0 14px;
+        font-size: 16px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 14px;
+      }
+      label {
+        display: grid;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      input {
+        box-sizing: border-box;
+        width: 100%;
+        border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+        border-radius: 6px;
+        padding: 9px 10px;
+        background: Canvas;
+        color: CanvasText;
+        font: inherit;
+      }
+      input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+      }
+      .node-list {
+        display: grid;
+        gap: 8px;
+      }
+      .node-row {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+        border: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+        border-radius: 6px;
+        padding: 9px 10px;
+      }
+      .node-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .node-uuid {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 12px;
+        color: color-mix(in srgb, CanvasText 58%, transparent);
+      }
+      .muted {
+        color: color-mix(in srgb, CanvasText 58%, transparent);
+        font-size: 13px;
+      }
+      .inline {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      button {
+        border: 0;
+        border-radius: 6px;
+        padding: 9px 14px;
+        background: #2563eb;
+        color: white;
+        font: inherit;
+        cursor: pointer;
+      }
+      button.secondary {
+        background: color-mix(in srgb, CanvasText 12%, transparent);
+        color: CanvasText;
+      }
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+      #status {
+        min-height: 20px;
+        font-size: 13px;
+      }
+      .error {
+        color: #dc2626;
+      }
+      .ok {
+        color: #16a34a;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>NodeGet Alert</h1>
+      <p>监控节点离线、CPU、内存和磁盘阈值，并发送告警通知。</p>
+
+      <form id="form">
+        <section>
+          <h2>基础设置</h2>
+          <div class="grid">
+            <label class="inline">
+              <input id="enabled" type="checkbox" />
+              启用告警
+            </label>
+            <label>
+              离线阈值（秒）
+              <input id="offlineSeconds" type="number" min="10" step="10" />
+            </label>
+            <label>
+              重复提醒冷却时间（分钟）
+              <input id="cooldownMinutes" type="number" min="1" step="1" />
+            </label>
+          </div>
+        </section>
+
+        <section>
+          <h2>阈值</h2>
+          <div class="grid">
+            <label>
+              CPU（%）
+              <input id="cpuPct" type="number" min="1" max="100" step="1" />
+            </label>
+            <label>
+              内存（%）
+              <input id="memoryPct" type="number" min="1" max="100" step="1" />
+            </label>
+            <label>
+              磁盘（%）
+              <input id="diskPct" type="number" min="1" max="100" step="1" />
+            </label>
+          </div>
+        </section>
+
+        <section>
+          <h2>通知渠道</h2>
+          <div class="grid">
+            <label class="inline">
+              <input id="telegramEnabled" type="checkbox" />
+              启用当前通知渠道
+            </label>
+            <label>
+              Bot Token
+              <input id="botToken" autocomplete="off" />
+            </label>
+            <label>
+              Chat ID
+              <input id="chatId" />
+            </label>
+          </div>
+        </section>
+
+        <section>
+          <h2>监控节点</h2>
+          <div id="nodeList" class="node-list">
+            <div class="muted">正在加载节点...</div>
+          </div>
+        </section>
+
+        <div class="actions">
+          <button id="save" type="submit">保存配置</button>
+          <button id="reload" class="secondary" type="button">重新加载</button>
+          <button id="test" class="secondary" type="button">发送测试</button>
+        </div>
+        <div id="status"></div>
+      </form>
+    </main>
+
+    <script>
+      const CONFIG_NAMESPACE = "nodeget-alert";
+      const CONFIG_KEY = "config";
+      const DEFAULT_CONFIG = {
+        enabled: false,
+        offline_ms: 180000,
+        cooldown_ms: 1800000,
+        thresholds: { cpu_pct: 90, memory_pct: 90, disk_pct: 90 },
+        channel: {
+          type: "telegram",
+          enabled: false,
+          bot_token: "",
+          chat_id: "",
+        },
+        nodes: [],
+      };
+
+      const qs = new URLSearchParams(location.hash.replace(/^#\??/, ""));
+      const token = qs.get("token") || "";
+      const statusEl = document.querySelector("#status");
+      const nodeListEl = document.querySelector("#nodeList");
+      let availableNodes = [];
+      let currentConfig = DEFAULT_CONFIG;
+
+      const fields = {
+        enabled: document.querySelector("#enabled"),
+        offlineSeconds: document.querySelector("#offlineSeconds"),
+        cooldownMinutes: document.querySelector("#cooldownMinutes"),
+        cpuPct: document.querySelector("#cpuPct"),
+        memoryPct: document.querySelector("#memoryPct"),
+        diskPct: document.querySelector("#diskPct"),
+        telegramEnabled: document.querySelector("#telegramEnabled"),
+        botToken: document.querySelector("#botToken"),
+        chatId: document.querySelector("#chatId"),
+      };
+
+      function wsUrl() {
+        const url = new URL("/", location.href);
+        url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+        return url.toString();
+      }
+
+      let rpcId = 0;
+      function rpc(method, params) {
+        return new Promise((resolve, reject) => {
+          const ws = new WebSocket(wsUrl());
+          const id = ++rpcId;
+          const timer = setTimeout(() => {
+            ws.close();
+            reject(new Error("请求超时，请检查后端连接。"));
+          }, 10000);
+          const fail = message => {
+            clearTimeout(timer);
+            reject(new Error(message));
+          };
+          ws.onopen = () => ws.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
+          ws.onerror = () => fail("WebSocket 连接失败。");
+          ws.onmessage = event => {
+            let data;
+            try {
+              data = JSON.parse(event.data);
+            } catch {
+              ws.close();
+              fail("后端返回了无效 JSON。");
+              return;
+            }
+            if (data.id !== id) return;
+            clearTimeout(timer);
+            ws.close();
+            if (data.error) reject(new Error(data.error.message || JSON.stringify(data.error)));
+            else resolve(data.result);
+          };
+        });
+      }
+
+      function show(message, kind = "") {
+        statusEl.textContent = message;
+        statusEl.className = kind;
+      }
+
+      function normalize(value) {
+        const cfg = value && typeof value === "object" ? value : {};
+        return {
+          ...DEFAULT_CONFIG,
+          ...cfg,
+          thresholds: { ...DEFAULT_CONFIG.thresholds, ...(cfg.thresholds || {}) },
+          channel: { ...DEFAULT_CONFIG.channel, ...(cfg.channel || {}) },
+          nodes: Array.isArray(cfg.nodes) ? cfg.nodes.filter(item => item && item.uuid) : [],
+        };
+      }
+
+      function readNumber(field, name, min, max) {
+        const raw = field.value.trim();
+        if (!raw) throw new Error(`${name}不能为空。`);
+        const value = Number(raw);
+        if (!Number.isFinite(value)) throw new Error(`${name}必须是数字。`);
+        if (value < min) throw new Error(`${name}不能小于 ${min}。`);
+        if (max != null && value > max) throw new Error(`${name}不能大于 ${max}。`);
+        return value;
+      }
+
+      function readForm() {
+        const offlineSeconds = readNumber(fields.offlineSeconds, "离线阈值", 10);
+        const cooldownMinutes = readNumber(fields.cooldownMinutes, "重复提醒冷却时间", 1);
+        const cpuPct = readNumber(fields.cpuPct, "CPU 阈值", 1, 100);
+        const memoryPct = readNumber(fields.memoryPct, "内存阈值", 1, 100);
+        const diskPct = readNumber(fields.diskPct, "磁盘阈值", 1, 100);
+        const botToken = fields.botToken.value.trim();
+        const chatId = fields.chatId.value.trim();
+        if (fields.telegramEnabled.checked && (!botToken || !chatId)) {
+          throw new Error("启用通知渠道时，Bot Token 和 Chat ID 必填。");
+        }
+
+        return {
+          enabled: fields.enabled.checked,
+          offline_ms: offlineSeconds * 1000,
+          cooldown_ms: cooldownMinutes * 60 * 1000,
+          thresholds: {
+            cpu_pct: cpuPct,
+            memory_pct: memoryPct,
+            disk_pct: diskPct,
+          },
+          channel: {
+            type: "telegram",
+            enabled: fields.telegramEnabled.checked,
+            bot_token: botToken,
+            chat_id: chatId,
+          },
+          nodes: readSelectedNodes(),
+        };
+      }
+
+      function writeForm(config) {
+        currentConfig = config;
+        fields.enabled.checked = config.enabled;
+        fields.offlineSeconds.value = Math.round(config.offline_ms / 1000);
+        fields.cooldownMinutes.value = Math.round(config.cooldown_ms / 60000);
+        fields.cpuPct.value = config.thresholds.cpu_pct;
+        fields.memoryPct.value = config.thresholds.memory_pct;
+        fields.diskPct.value = config.thresholds.disk_pct;
+        fields.telegramEnabled.checked = config.channel.enabled;
+        fields.botToken.value = config.channel.bot_token;
+        fields.chatId.value = config.channel.chat_id;
+        renderNodes(config);
+      }
+
+      function readSelectedNodes() {
+        return availableNodes
+          .map(node => {
+            const checkbox = document.querySelector(`[data-node="${cssEscape(node.uuid)}"]`);
+            return {
+              uuid: node.uuid,
+              name: node.name,
+              enabled: Boolean(checkbox && checkbox.checked),
+            };
+          })
+          .filter(node => node.enabled);
+      }
+
+      function cssEscape(value) {
+        if (window.CSS && typeof window.CSS.escape === "function") return window.CSS.escape(value);
+        return value.replace(/"/g, '\\"');
+      }
+
+      function renderNodes(config = currentConfig) {
+        if (!availableNodes.length) {
+          nodeListEl.innerHTML = '<div class="muted">没有可选择的节点。</div>';
+          return;
+        }
+        const selected = new Set((config.nodes || []).filter(item => item.enabled).map(item => item.uuid));
+        nodeListEl.textContent = "";
+        for (const node of availableNodes) {
+          const row = document.createElement("label");
+          row.className = "node-row";
+
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.dataset.node = node.uuid;
+          checkbox.checked = selected.size ? selected.has(node.uuid) : false;
+
+          const text = document.createElement("div");
+          const name = document.createElement("div");
+          name.className = "node-name";
+          name.textContent = node.name || node.uuid;
+          const uuid = document.createElement("div");
+          uuid.className = "node-uuid";
+          uuid.textContent = node.uuid;
+          text.append(name, uuid);
+          row.append(checkbox, text);
+          nodeListEl.append(row);
+        }
+      }
+
+      async function loadNodes() {
+        const result = await rpc("nodeget-server_list_all_agent_uuid", { token });
+        const uuids = Array.isArray(result && result.uuids) ? result.uuids : [];
+        if (!uuids.length) {
+          availableNodes = [];
+          renderNodes();
+          return;
+        }
+        const metadataRows = await rpc("kv_get_multi_value", {
+          token,
+          namespace_key: uuids.map(uuid => ({ namespace: uuid, key: "metadata_name" })),
+        }).catch(() => []);
+        const names = new Map();
+        for (const row of Array.isArray(metadataRows) ? metadataRows : []) {
+          if (row && row.key === "metadata_name" && typeof row.value === "string") {
+            names.set(row.namespace, row.value);
+          }
+        }
+        availableNodes = uuids.map(uuid => ({ uuid, name: names.get(uuid) || "" }));
+        renderNodes();
+      }
+
+      async function loadConfig() {
+        if (!token) {
+          show("缺少扩展 Token，请从 Dashboard 重新打开此页面。", "error");
+          writeForm(DEFAULT_CONFIG);
+          return;
+        }
+        show("正在加载...");
+        try {
+          const [value] = await Promise.all([
+            rpc("kv_get_value", {
+              token,
+              namespace: CONFIG_NAMESPACE,
+              key: CONFIG_KEY,
+            }).catch(() => DEFAULT_CONFIG),
+            loadNodes(),
+          ]);
+          writeForm(normalize(value));
+          show("已加载。", "ok");
+        } catch (error) {
+          writeForm(DEFAULT_CONFIG);
+          show(error.message || String(error), "error");
+        }
+      }
+
+      async function saveConfig(config) {
+        await rpc("kv_set_value", {
+          token,
+          namespace: CONFIG_NAMESPACE,
+          key: CONFIG_KEY,
+          value: config,
+        });
+      }
+
+      document.querySelector("#form").addEventListener("submit", async event => {
+        event.preventDefault();
+        show("正在保存...");
+        try {
+          await saveConfig(readForm());
+          show("已保存。", "ok");
+        } catch (error) {
+          show(
+            (error.message || String(error)) +
+              " 请先使用 SuperToken 或管理员 Token 在 Dashboard 的 KV 页面创建 nodeget-alert 和 nodeget-alert-state，然后重新保存。",
+            "error",
+          );
+        }
+      });
+
+      document.querySelector("#reload").addEventListener("click", loadConfig);
+      document.querySelector("#test").addEventListener("click", async () => {
+        show("正在发送测试消息...");
+        try {
+          const { channel } = readForm();
+          if (!channel.enabled) throw new Error("通知渠道未启用。");
+          if (!channel.bot_token || !channel.chat_id) {
+            throw new Error("Bot Token 和 Chat ID 必填。");
+          }
+          const response = await fetch(
+            `https://api.telegram.org/bot${channel.bot_token}/sendMessage`,
+            {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                chat_id: channel.chat_id,
+                text: "[INFO] NodeGet Alert 测试\n通知渠道配置可用。",
+              }),
+            },
+          );
+          if (!response.ok) throw new Error(await response.text());
+          show("测试消息已发送。", "ok");
+        } catch (error) {
+          show(error.message || String(error), "error");
+        }
+      });
+
+      loadConfig();
+    </script>
+  </body>
+</html>

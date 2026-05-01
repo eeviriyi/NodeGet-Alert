@@ -1,0 +1,69 @@
+{
+  "name": "nodeget-alert",
+  "description": "NodeGet Alert 节点告警扩展",
+  "extension_version": 1,
+  "author": "NodeGet",
+  "repository": "",
+  "homepage": "",
+  "license": "MIT",
+  "worker": {
+    "filename": "worker.js",
+    "env": {
+      "config_namespace": "nodeget-alert",
+      "config_key": "config",
+      "state_namespace": "nodeget-alert-state"
+    },
+    "cron": "0 * * * * *"
+  },
+  "routes": [
+    {
+      "type": "global",
+      "name": "NodeGet Alert",
+      "entry": "index.html"
+    }
+  ],
+  "limits": [
+    {
+      "permissions": [
+        {
+          "node_get": "list_all_agent_uuid"
+        },
+        {
+          "dynamic_monitoring_summary": "read"
+        },
+        {
+          "kv": {
+            "read": "metadata_name"
+          }
+        }
+      ],
+      "scopes": [
+        {
+          "global": null
+        }
+      ]
+    },
+    {
+      "permissions": [
+        {
+          "kv": {
+            "read": "*"
+          }
+        },
+        {
+          "kv": {
+            "write": "*"
+          }
+        }
+      ],
+      "scopes": [
+        {
+          "kv_namespace": "nodeget-alert"
+        },
+        {
+          "kv_namespace": "nodeget-alert-state"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "nodeget-alert",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lightweight alerting worker for NodeGet.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22",
+    "bun": ">=1.3"
+  },
+  "bin": {
+    "nodeget-alert": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "bun run build:extension && bun run build:worker && bun run build:cli",
+    "build:extension": "bun run scripts/build-extension.ts",
+    "build:worker": "bun build src/worker.ts --target browser --format esm --outfile dist/alert-worker.js",
+    "build:cli": "bun build src/cli.ts --target node --format esm --outfile dist/cli.js",
+    "check": "bun build src/worker.ts --target browser --format esm --outfile /tmp/nodeget-alert-worker-check.js && bun build src/cli.ts --target node --format esm --outfile /tmp/nodeget-alert-cli-check.js && bun build scripts/build-extension.ts --target bun --format esm --outfile /tmp/nodeget-alert-build-extension-check.js",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/bun": "latest"
+  }
+}

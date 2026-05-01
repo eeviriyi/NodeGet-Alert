@@ -1,0 +1,26 @@
+# NodeGet Alert
+
+这是一个 NodeGet Dashboard 告警扩展，用来监控节点离线、CPU、内存和磁盘阈值，并发送通知。
+
+## 使用
+
+安装前请先在 KV 页面创建两个命名空间：
+
+- `nodeget-alert`
+- `nodeget-alert-state`
+
+然后打开扩展页面，勾选要监控的节点，填写通知渠道参数，点“发送测试”确认可用，再点“保存配置”。
+
+只有被勾选的节点会触发告警。告警消息会优先显示节点名称，没有名称时显示 UUID。
+
+配置保存到：
+
+```text
+nodeget-alert/config
+```
+
+告警状态保存到：
+
+```text
+nodeget-alert-state/{uuid}:{alert_type}
+```
