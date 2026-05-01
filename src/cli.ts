@@ -68,7 +68,7 @@ async function installOrUpdate(mode: 'install' | 'update'): Promise<void> {
     console.log(`backend: ${backend}`)
     console.log(`worker: ${WORKER_NAME}`)
     console.log(`crontab: ${CRONTAB_NAME} (${cron})`)
-    console.log(`channel: ${config.channel.type} (${config.channel.enabled ? 'enabled' : 'disabled'})`)
+    console.log(`channels: ${config.channels.filter(channel => channel.enabled).length} enabled`)
   } finally {
     rpc.close()
   }
@@ -138,8 +138,8 @@ async function testWebhook(): Promise<void> {
     text: 'Webhook configuration is reachable.',
     severity: 'info',
   }
-  await sendAlert(config.channel, message)
-  console.log(`sent test message: ${config.channel.type}`)
+  await sendAlert(config.channels, message)
+  console.log(`sent test message to ${config.channels.filter(channel => channel.enabled).length} enabled channel(s)`)
 }
 
 function parseArgs(items: string[]): Map<string, string> {

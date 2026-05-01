@@ -29,11 +29,19 @@ export const DEFAULT_CONFIG: AlertConfig = {
       duration_ms: 300000,
     },
   },
-  channel: {
-    type: 'telegram',
-    enabled: false,
-    bot_token: '',
-    chat_id: '',
-  },
+  channels: [
+    {
+      type: 'telegram',
+      enabled: false,
+      bot_token: '',
+      chat_id: '',
+    },
+    {
+      type: 'webhook',
+      enabled: false,
+      url: '',
+      secret: '',
+    },
+  ],
   nodes: [],
 }

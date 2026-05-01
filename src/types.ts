@@ -1,4 +1,4 @@
-export type ChannelType = 'telegram'
+export type ChannelType = 'telegram' | 'webhook'
 
 export interface RuleBase {
   enabled: boolean
@@ -20,12 +20,21 @@ export interface AlertRules {
   disk: PercentRule
 }
 
-export interface ChannelConfig {
+export interface TelegramChannelConfig {
   type: 'telegram'
   enabled: boolean
   bot_token: string
   chat_id?: string
 }
+
+export interface WebhookChannelConfig {
+  type: 'webhook'
+  enabled: boolean
+  url: string
+  secret?: string
+}
+
+export type ChannelConfig = TelegramChannelConfig | WebhookChannelConfig
 
 export interface MonitoredNode {
   uuid: string
@@ -38,7 +47,7 @@ export interface AlertConfig {
   enabled: boolean
   cooldown_ms: number
   rules: AlertRules
-  channel: ChannelConfig
+  channels: ChannelConfig[]
   nodes: MonitoredNode[]
 }
 

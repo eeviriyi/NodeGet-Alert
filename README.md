@@ -13,7 +13,7 @@ nodeget-alert.zip
 也可以下载带版本号的包，例如：
 
 ```text
-nodeget-alert-v0.1.0.zip
+nodeget-alert-v0.3.0.zip
 ```
 
 如果还没有 Release，可以在 GitHub Actions 的最新 `Package` 运行里下载 `nodeget-alert` artifact。
@@ -61,9 +61,35 @@ NodeGet Alert 默认每分钟检查一次节点。离线规则达到阈值后立
 
 节点默认使用全局规则。需要特殊处理的节点，可以在节点列表里切换为“自定义规则”，覆盖全局配置。
 
-## 获取通知参数
+## 通知渠道
 
-当前页面使用 Bot Token 和 Chat ID 作为通知参数。
+当前支持：
+
+- Telegram
+- 通用 Webhook
+
+可以同时启用多个通知渠道。保存后，告警会发送到所有已启用的渠道。
+
+Webhook 会发送 `POST` JSON 请求：
+
+```json
+{
+  "title": "NodeGet Alert：节点名称",
+  "text": "节点：节点名称\n类型：CPU\n状态：触发中",
+  "severity": "warning",
+  "message": "[WARNING] NodeGet Alert：节点名称\n..."
+}
+```
+
+如果填写了 Webhook Secret，请求会带上：
+
+```text
+x-nodeget-alert-secret: <secret>
+```
+
+## 获取 Telegram 参数
+
+Telegram 需要填写 Bot Token 和 Chat ID。
 
 获取 Bot Token：
 

@@ -22,11 +22,19 @@
       "duration_ms": 300000
     }
   },
-  "channel": {
-    "type": "telegram",
-    "enabled": true,
-    "bot_token": "BOT_TOKEN",
-    "chat_id": "REPLACE_ME"
-  },
+  "channels": [
+    {
+      "type": "telegram",
+      "enabled": true,
+      "bot_token": "BOT_TOKEN",
+      "chat_id": "REPLACE_ME"
+    },
+    {
+      "type": "webhook",
+      "enabled": false,
+      "url": "",
+      "secret": ""
+    }
+  ],
   "nodes": []
 }

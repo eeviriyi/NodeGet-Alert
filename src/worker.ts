@@ -6,6 +6,7 @@ import type {
   AlertRules,
   AlertState,
   AlertType,
+  ChannelConfig,
   DynamicSummary,
   MonitoredNode,
   StateKvRow,
@@ -53,7 +54,7 @@ export default {
 
     for (const update of updates) {
       if (update.message) {
-        await sendAlert(config.channel, update.message)
+        await sendAlert(config.channels, update.message)
         sent += 1
       }
       await writeState(token, stateNamespace, update)
@@ -94,17 +95,11 @@ async function loadRuntimeConfig(
 
 function normalizeConfig(value: unknown): AlertConfig {
   const source = value && typeof value === 'object' ? (value as Partial<AlertConfig>) : {}
-  const channel = source.channel ?? DEFAULT_CONFIG.channel
   return {
     enabled: typeof source.enabled === 'boolean' ? source.enabled : DEFAULT_CONFIG.enabled,
     cooldown_ms: numberOr(source.cooldown_ms, DEFAULT_CONFIG.cooldown_ms),
     rules: normalizeRules(source as Partial<AlertConfig> & Record<string, unknown>),
-    channel: {
-      type: 'telegram',
-      enabled: typeof channel.enabled === 'boolean' ? channel.enabled : false,
-      bot_token: typeof channel.bot_token === 'string' ? channel.bot_token : '',
-      chat_id: typeof channel.chat_id === 'string' ? channel.chat_id : '',
-    },
+    channels: normalizeChannels(source as Partial<AlertConfig> & Record<string, unknown>),
     nodes: normalizeNodes(source.nodes),
   }
 }
@@ -159,6 +154,35 @@ function normalizeRules(source: Partial<AlertConfig> & Record<string, unknown>):
       ),
       duration_ms: numberOr(rules.disk?.duration_ms, DEFAULT_CONFIG.rules.disk.duration_ms),
     },
+  }
+}
+
+function normalizeChannels(source: Partial<AlertConfig> & Record<string, unknown>): ChannelConfig[] {
+  const input = Array.isArray(source.channels)
+    ? source.channels
+    : source.channel && typeof source.channel === 'object'
+      ? [source.channel]
+      : DEFAULT_CONFIG.channels
+  const channels = input.map(normalizeChannel).filter(channel => channel != null)
+  return channels.length ? channels : DEFAULT_CONFIG.channels
+}
+
+function normalizeChannel(value: unknown): ChannelConfig | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const source = value as Record<string, unknown>
+  if (source.type === 'webhook') {
+    return {
+      type: 'webhook',
+      enabled: boolOr(source.enabled, false),
+      url: typeof source.url === 'string' ? source.url : '',
+      secret: typeof source.secret === 'string' ? source.secret : '',
+    }
+  }
+  return {
+    type: 'telegram',
+    enabled: boolOr(source.enabled, false),
+    bot_token: typeof source.bot_token === 'string' ? source.bot_token : '',
+    chat_id: typeof source.chat_id === 'string' ? source.chat_id : '',
   }
 }
 

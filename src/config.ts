@@ -10,28 +10,45 @@ export async function loadConfig(path: string): Promise<AlertConfig> {
 export function parseConfig(value: unknown): AlertConfig {
   if (!isRecord(value)) throw new Error('config must be an object')
 
-  const channel = value.channel
-  if (!isRecord(channel)) throw new Error('channel must be an object')
-
   return {
     enabled: readBool(value.enabled, true),
     cooldown_ms: readPositiveNumber(value.cooldown_ms, 'cooldown_ms'),
     rules: parseRules(value),
-    channel: parseChannel(channel),
+    channels: parseChannels(value),
     nodes: parseNodes(value.nodes),
   }
 }
 
+function parseChannels(value: Record<string, unknown>): ChannelConfig[] {
+  const input = Array.isArray(value.channels)
+    ? value.channels
+    : isRecord(value.channel)
+      ? [value.channel]
+      : DEFAULT_CONFIG.channels
+  const channels = input.map(parseChannel)
+  if (!channels.length) throw new Error('channels must not be empty')
+  return channels
+}
+
 function parseChannel(value: unknown): ChannelConfig {
-  if (!isRecord(value)) throw new Error('channel must be an object')
-  if (value.type !== 'telegram') {
-    throw new Error(`unsupported channel type: ${String(value.type)}`)
+  if (!isRecord(value)) throw new Error('channel item must be an object')
+  if (value.type === 'webhook') {
+    if (typeof value.url !== 'string') {
+      throw new Error('webhook channel url must be a string')
+    }
+    return {
+      type: 'webhook',
+      enabled: readBool(value.enabled, false),
+      url: value.url,
+      secret: typeof value.secret === 'string' ? value.secret : '',
+    }
   }
+  if (value.type !== 'telegram') throw new Error(`unsupported channel type: ${String(value.type)}`)
   if (typeof value.bot_token !== 'string') {
-    throw new Error('channel.bot_token must be a string')
+    throw new Error('telegram channel bot_token must be a string')
   }
   if (typeof value.chat_id !== 'string') {
-    throw new Error('channel.chat_id must be a string')
+    throw new Error('telegram channel chat_id must be a string')
   }
   return {
     type: 'telegram',
