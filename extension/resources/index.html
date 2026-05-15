@@ -467,7 +467,6 @@
       const healthListEl = document.querySelector("#healthList");
       const debugOutputWrapEl = document.querySelector("#debugOutputWrap");
       const debugOutputEl = document.querySelector("#debugOutput");
-      const TEST_TIMEOUT_MS = 15000;
       const SUMMARY_FIELDS = [
         "cpu_usage",
         "used_memory",
@@ -588,6 +587,10 @@
         return url.toString();
       }
 
+      function currentWorkerEndpoint() {
+        return location.href.split("#", 1)[0];
+      }
+
       let rpcId = 0;
       function rpc(method, params) {
         return new Promise((resolve, reject) => {
@@ -625,19 +628,6 @@
         statusEl.textContent = message;
         statusEl.className = kind;
       }
-
-      function fetchWithTimeout(url, options = {}, timeoutMs = TEST_TIMEOUT_MS) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        return fetch(url, { ...options, signal: controller.signal }).finally(() => clearTimeout(timer));
-      }
-
-      const TEST_MESSAGE = {
-        title: "NodeGet Alert 测试",
-        text: "通知渠道配置可用。",
-        severity: "info",
-        message: "[INFO] NodeGet Alert 测试\n通知渠道配置可用。",
-      };
 
       function normalize(value) {
         const cfg = value && typeof value === "object" ? value : {};
@@ -1232,12 +1222,12 @@
           const { channels } = readForm();
           const enabled = channels.filter(channel => channel.enabled);
           if (!enabled.length) throw new Error("通知渠道未启用。");
-          const results = await Promise.allSettled(enabled.map(sendTestMessage));
-          const failed = results.filter(result => result.status === "rejected");
-          if (failed.length) {
+          const result = await testChannels(enabled);
+          const failed = (result.results || []).filter(item => !item.ok);
+          if (failed.length || !result.ok) {
             throw new Error(
               failed
-                .map(result => result.reason && result.reason.message ? result.reason.message : String(result.reason))
+                .map(item => `${item.type}: ${item.error || "unknown error"}`)
                 .join("\n"),
             );
           }
@@ -1247,87 +1237,21 @@
         }
       });
 
-      async function sendTestMessage(channel) {
-        if (channel.type === "telegram") {
-          const response = await fetchWithTimeout(
-            `https://api.telegram.org/bot${channel.bot_token}/sendMessage`,
-            {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({
-                chat_id: channel.chat_id,
-                text: TEST_MESSAGE.message,
-              }),
-            },
-          );
-          if (!response.ok) throw new Error(await response.text());
-          return;
+      async function testChannels(channels) {
+        const response = await fetch(currentWorkerEndpoint(), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            action: "test_channels",
+            token,
+            channels,
+          }),
+        });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) {
+          throw new Error(data && data.error ? data.error : `Worker 请求失败：${response.status}`);
         }
-
-        let response;
-        switch (channel.type) {
-          case "webhook":
-            response = await sendJson(channel.url, TEST_MESSAGE, {
-              "x-nodeget-alert-secret": channel.secret,
-            });
-            break;
-          case "serverchan":
-            response = await sendJson(`https://sctapi.ftqq.com/${channel.send_key}.send`, {
-              title: TEST_MESSAGE.title,
-              desp: TEST_MESSAGE.text,
-            });
-            break;
-          case "bark":
-            response = await sendJson(`${trimEnd(channel.server_url, "/")}/${channel.device_key}`, {
-              title: TEST_MESSAGE.title,
-              body: TEST_MESSAGE.text,
-              level: "active",
-            });
-            break;
-          case "pushplus":
-            response = await sendJson("https://www.pushplus.plus/send", {
-              token: channel.token,
-              title: TEST_MESSAGE.title,
-              content: TEST_MESSAGE.text,
-              template: "txt",
-              topic: channel.topic || undefined,
-            });
-            break;
-          case "ntfy":
-            response = await sendRaw(
-              `${trimEnd(channel.server_url, "/")}/${encodeURIComponent(channel.topic)}`,
-              TEST_MESSAGE.text,
-              {
-                title: TEST_MESSAGE.title,
-                priority: "3",
-                tags: "information_source",
-                authorization: channel.token ? `Bearer ${channel.token}` : "",
-              },
-            );
-            break;
-          case "feishu":
-            response = await sendJson(channel.webhook_url, {
-              msg_type: "text",
-              content: { text: TEST_MESSAGE.message },
-              ...(channel.secret ? await feishuSignature(channel.secret) : {}),
-            });
-            break;
-          case "dingtalk":
-            response = await sendJson(await dingtalkUrl(channel.webhook_url, channel.secret), {
-              msgtype: "text",
-              text: { content: TEST_MESSAGE.message },
-            });
-            break;
-          case "wecom":
-            response = await sendJson(channel.webhook_url, {
-              msgtype: "text",
-              text: { content: TEST_MESSAGE.message },
-            });
-            break;
-          default:
-            throw new Error(`不支持的通知渠道：${channel.type}`);
-        }
-        if (!response.ok) throw new Error(await response.text());
+        return data;
       }
 
       async function runHealthCheck() {
@@ -1461,14 +1385,14 @@
 
       async function checkChannels(enabledChannels) {
         if (!enabledChannels.length) return health("通知渠道", "warn", "当前没有启用通知渠道。");
-        const results = await Promise.allSettled(enabledChannels.map(sendTestMessage));
-        const failed = results.filter(result => result.status === "rejected");
+        const result = await testChannels(enabledChannels);
+        const failed = (result.results || []).filter(item => !item.ok);
         if (failed.length) {
           return health(
             "通知渠道",
             "error",
             `${failed.length}/${enabledChannels.length} 个渠道测试失败：${failed
-              .map(result => result.reason && result.reason.message ? result.reason.message : String(result.reason))
+              .map(item => `${item.type}: ${item.error || "unknown error"}`)
               .join("; ")}`,
           );
         }
@@ -1690,73 +1614,6 @@
           debugOutputEl.select();
           show("浏览器不允许自动复制，请手动复制文本框内容。", "error");
         }
-      }
-
-      function sendJson(url, body, extraHeaders = {}) {
-        const headers = { "content-type": "application/json" };
-        for (const [key, value] of Object.entries(extraHeaders)) {
-          if (value) headers[key] = value;
-        }
-        return fetchWithTimeout(url, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-        });
-      }
-
-      function sendRaw(url, body, extraHeaders = {}) {
-        const headers = {};
-        for (const [key, value] of Object.entries(extraHeaders)) {
-          if (value) headers[key] = value;
-        }
-        return fetchWithTimeout(url, {
-          method: "POST",
-          headers,
-          body,
-        });
-      }
-
-      function trimEnd(value, char) {
-        let out = value;
-        while (out.endsWith(char)) out = out.slice(0, -1);
-        return out;
-      }
-
-      async function feishuSignature(secret) {
-        const timestamp = Math.floor(Date.now() / 1000).toString();
-        return {
-          timestamp,
-          sign: await hmacSha256Base64("", `${timestamp}\n${secret}`),
-        };
-      }
-
-      async function dingtalkUrl(webhookUrl, secret) {
-        if (!secret) return webhookUrl;
-        const timestamp = Date.now().toString();
-        const sign = await hmacSha256Base64(`${timestamp}\n${secret}`, secret);
-        const url = new URL(webhookUrl);
-        url.searchParams.set("timestamp", timestamp);
-        url.searchParams.set("sign", sign);
-        return url.toString();
-      }
-
-      async function hmacSha256Base64(message, secret) {
-        const encoder = new TextEncoder();
-        const key = await crypto.subtle.importKey(
-          "raw",
-          encoder.encode(secret),
-          { name: "HMAC", hash: "SHA-256" },
-          false,
-          ["sign"],
-        );
-        const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(message));
-        return bytesToBase64(new Uint8Array(signature));
-      }
-
-      function bytesToBase64(bytes) {
-        let binary = "";
-        for (const byte of bytes) binary += String.fromCharCode(byte);
-        return btoa(binary);
       }
 
       renderChannels();

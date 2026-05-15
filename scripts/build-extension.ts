@@ -18,6 +18,9 @@ const workerBuild = await Bun.build({
   format: 'esm',
   minify: true,
   write: false,
+  define: {
+    __NODEGET_ALERT_HTML__: JSON.stringify(await buildHtml()),
+  },
 })
 
 if (!workerBuild.success || !workerBuild.outputs[0]) {
@@ -26,12 +29,6 @@ if (!workerBuild.success || !workerBuild.outputs[0]) {
 
 await cp(join(root, 'extension/app.json'), join(extensionDir, 'app.json'))
 await cp(join(root, 'extension/readme.md'), join(extensionDir, 'readme.md'))
-await cp(join(root, 'extension/resources'), join(extensionDir, 'resources'), {
-  recursive: true,
-})
-const indexHtmlPath = join(extensionDir, 'resources/index.html')
-const indexHtml = await readFile(indexHtmlPath, 'utf8')
-await writeFile(indexHtmlPath, indexHtml.replaceAll('__NODEGET_ALERT_VERSION__', packageJson.version))
 await writeFile(join(extensionDir, 'worker.js'), await workerBuild.outputs[0].text())
 
 const appJsonPath = join(extensionDir, 'app.json')
@@ -45,8 +42,16 @@ await writeFile(appJsonPath, `${JSON.stringify(versionedAppJson, null, 2)}\n`)
 
 await rm(zipPath, { force: true })
 await rm(versionedZipPath, { force: true })
-await $`zip -qr ${zipPath} app.json readme.md worker.js resources`.cwd(extensionDir)
+await $`zip -qr ${zipPath} app.json readme.md worker.js`.cwd(extensionDir)
 await cp(zipPath, versionedZipPath)
 
 console.log(`extension written: ${zipPath}`)
 console.log(`versioned extension written: ${versionedZipPath}`)
+
+async function buildHtml(): Promise<string> {
+  const htmlPath = join(root, 'extension/resources/index.html')
+  return (await readFile(htmlPath, 'utf8')).replaceAll(
+    '__NODEGET_ALERT_VERSION__',
+    packageJson.version,
+  )
+}

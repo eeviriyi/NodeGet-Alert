@@ -1,9 +1,12 @@
 #!/usr/bin/env bun
 
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { sendAlert } from './channels'
 import { loadConfig } from './config'
 import { CONFIG_KEY, CONFIG_NAMESPACE, DEFAULT_CRON, STATE_NAMESPACE } from './defaults'
 import { NodeGetRpcClient } from './nodeget-rpc'
+import packageJson from '../package.json' with { type: 'json' }
 import type { AlertConfig, AlertMessage } from './types'
 
 type Command =
@@ -157,12 +160,20 @@ function parseArgs(items: string[]): Map<string, string> {
 }
 
 async function buildWorkerSource(): Promise<string> {
+  const root = new URL('..', import.meta.url).pathname
+  const html = (await readFile(join(root, 'extension/resources/index.html'), 'utf8')).replaceAll(
+    '__NODEGET_ALERT_VERSION__',
+    packageJson.version,
+  )
   const result = await Bun.build({
     entrypoints: [new URL('./worker.ts', import.meta.url).pathname],
     target: 'browser',
     format: 'esm',
     minify: false,
     write: false,
+    define: {
+      __NODEGET_ALERT_HTML__: JSON.stringify(html),
+    },
   })
   if (!result.success) {
     const message = result.logs.map(log => log.message).join('\n')

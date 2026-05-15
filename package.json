@@ -1,6 +1,6 @@
 {
   "name": "nodeget-alert",
-  "version": "0.3.4-dev.1",
+  "version": "0.3.4",
   "private": true,
   "description": "Lightweight alerting worker for NodeGet.",
   "type": "module",
@@ -15,9 +15,9 @@
   "scripts": {
     "build": "bun run build:extension && bun run build:worker && bun run build:cli",
     "build:extension": "bun run scripts/build-extension.ts",
-    "build:worker": "bun build src/worker.ts --target browser --format esm --outfile dist/alert-worker.js",
+    "build:worker": "bun run scripts/build-worker.ts dist/alert-worker.js",
     "build:cli": "bun build src/cli.ts --target node --format esm --outfile dist/cli.js",
-    "check": "bun build src/worker.ts --target browser --format esm --outfile /tmp/nodeget-alert-worker-check.js && bun build src/cli.ts --target node --format esm --outfile /tmp/nodeget-alert-cli-check.js && bun build scripts/build-extension.ts --target bun --format esm --outfile /tmp/nodeget-alert-build-extension-check.js && bun run scripts/check-extension-html.ts",
+    "check": "bun run scripts/build-worker.ts /tmp/nodeget-alert-worker-check.js && bun build src/cli.ts --target node --format esm --outfile /tmp/nodeget-alert-cli-check.js && bun build scripts/build-extension.ts --target bun --format esm --outfile /tmp/nodeget-alert-build-extension-check.js && bun build scripts/build-worker.ts --target bun --format esm --outfile /tmp/nodeget-alert-build-worker-check.js && bun run scripts/check-extension-html.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {},

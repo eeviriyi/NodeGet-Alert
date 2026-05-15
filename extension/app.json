@@ -19,7 +19,7 @@
     {
       "type": "global",
       "name": "NodeGet Alert",
-      "entry": "index.html"
+      "entry": "@index.html"
     }
   ],
   "limits": [

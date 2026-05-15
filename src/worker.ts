@@ -5,18 +5,27 @@ import { buildAllChecks, SUMMARY_FIELDS } from './rules'
 import { evaluateChecks, isAlertState, type StateUpdate } from './state'
 import type {
   AlertConfig,
+  AlertMessage,
   AlertState,
   AlertType,
+  ChannelConfig,
   DynamicSummary,
   NodeMetadata,
   StateKvRow,
 } from './types'
 
 declare function nodeget(method: string, params: Record<string, unknown>): Promise<{ result?: unknown }>
+declare const __NODEGET_ALERT_HTML__: string
 
 interface NodeGetResponse<T = unknown> {
   result?: T
   error?: { code?: number; message?: string }
+}
+
+const TEST_MESSAGE: AlertMessage = {
+  title: 'NodeGet Alert 测试',
+  text: '通知渠道配置可用。',
+  severity: 'info',
 }
 
 export default {
@@ -96,6 +105,74 @@ export default {
       message: 'NodeGet-Alert worker is installed.',
     }
   },
+
+  async onRoute(request: Request) {
+    if (request.method === 'POST') {
+      return handleRoutePost(request)
+    }
+
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return jsonResponse({ ok: false, error: 'method not allowed' }, 405)
+    }
+
+    if (request.method === 'HEAD') {
+      return new Response(null, {
+        status: 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store',
+        },
+      })
+    }
+
+    return new Response(__NODEGET_ALERT_HTML__, {
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+      },
+    })
+  },
+}
+
+async function handleRoutePost(request: Request): Promise<Response> {
+  let params: { action?: string; token?: string; channels?: ChannelConfig[] }
+  try {
+    params = (await request.json()) as { action?: string; token?: string; channels?: ChannelConfig[] }
+  } catch {
+    return jsonResponse({ ok: false, error: 'invalid json body' }, 400)
+  }
+
+  if (typeof params.token !== 'string' || !params.token) {
+    return jsonResponse({ ok: false, error: 'missing token' }, 401)
+  }
+
+  try {
+    await listAgentUuids(params.token)
+  } catch {
+    return jsonResponse({ ok: false, error: 'invalid token' }, 403)
+  }
+
+  if (params.action === 'test_channels') {
+    const channels = Array.isArray(params.channels) ? params.channels : []
+    const results = await sendAlert(channels, TEST_MESSAGE)
+    return jsonResponse({
+      ok: results.every(result => result.ok),
+      results,
+    })
+  }
+
+  return jsonResponse({ ok: false, error: 'unknown action' }, 400)
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+  })
 }
 
 async function listAgentUuids(token: string): Promise<string[]> {
